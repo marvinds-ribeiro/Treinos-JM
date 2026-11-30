@@ -452,8 +452,9 @@ class TreinosViewModel(
             var finalText = ""
             try {
                 aiService.askCoachStream(profile, exercise, clean).collect { partial ->
-                    finalText = partial
-                    _coachState.value = CoachStreamUiState.Streaming(clean, partial)
+                    // A tela mostra texto puro: tira marcas de negrito que o modelo às vezes insiste em usar.
+                    finalText = partial.replace("**", "").replace("__", "")
+                    _coachState.value = CoachStreamUiState.Streaming(clean, finalText)
                 }
                 _coachState.value = if (finalText.isNotBlank()) {
                     CoachStreamUiState.Success(clean, finalText)

@@ -26,3 +26,6 @@ debug.keystore
 
 # Ferramentas USB baixadas pelo instalador
 /ferramentas/platform-tools/
+
+# Configuracao do Firebase: nunca vai para o repositorio (fica em local/ e nos secrets)
+google-services.json
