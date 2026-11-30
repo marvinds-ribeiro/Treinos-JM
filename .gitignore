@@ -18,3 +18,8 @@ local.properties
 debug.keystore
 *-debug.log
 
+
+# Videos de referencia e chaves locais
+/*.mp4
+/app/google-services.json
+/local/
