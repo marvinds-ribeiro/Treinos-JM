@@ -28,11 +28,11 @@ enum class FitnessLevel(val labelPt: String) {
 }
 
 enum class TrainingGoal(val labelPt: String) {
-    POSTPARTUM_RECOVERY("Recuperação Pós-Parto Segura"),
-    STRENGTH_TONING("Força e Tonificação"),
-    HYPERTROPHY("Hipertrofia Muscular"),
-    FAT_LOSS_CONDITIONING("Condicionamento e Gasto Calórico"),
-    POSTURE_MOBILITY("Postura, Lombar e Mobilidade");
+    POSTPARTUM_RECOVERY("Recuperação pós-parto"),
+    STRENGTH_TONING("Força e tonificação"),
+    HYPERTROPHY("Hipertrofia"),
+    FAT_LOSS_CONDITIONING("Condicionamento"),
+    POSTURE_MOBILITY("Postura e mobilidade");
 
     companion object {
         fun fromRaw(raw: String?): TrainingGoal =
@@ -42,8 +42,8 @@ enum class TrainingGoal(val labelPt: String) {
 
 enum class DeliveryType(val labelPt: String) {
     NONE("Não se aplica"),
-    CESAREAN("Parto Cesárea"),
-    VAGINAL("Parto Normal");
+    CESAREAN("Cesárea"),
+    VAGINAL("Parto normal");
 
     companion object {
         fun fromRaw(raw: String?): DeliveryType =
@@ -52,18 +52,18 @@ enum class DeliveryType(val labelPt: String) {
 }
 
 enum class DiastasisProtectionLevel(val labelPt: String, val summaryPt: String) {
-    NONE("Desativado", "Sem restrição abdominal pós-gestacional."),
+    NONE("Desativada", "Sem restrição abdominal."),
     PREVENTIVE(
-        "Preventivo",
-        "Evita sobrecarga abdominal e prioriza controle respiratório na linha alba."
+        "Leve",
+        "Tira só os exercícios de maior risco para a barriga."
     ),
     ACTIVE_RECOVERY(
-        "Recuperação Ativa",
-        "Bloqueia flexões de tronco e pranchas frontais; foca em transverso e postura neutra."
+        "Recuperação",
+        "Sem abdominais, pranchas no chão nem impacto. Prioriza core profundo e postura."
     ),
     STRICT_PROTECTIVE(
-        "Proteção Máxima Pós-Cesárea",
-        "Escudo rígido anti-diástase: zero pressão intra-abdominal alta, zero Valsalva, foco em polias e apoio seguro."
+        "Máxima",
+        "Só exercícios com tronco apoiado ou neutro e cargas leves, sem pressão na barriga."
     );
 
     companion object {
@@ -73,9 +73,9 @@ enum class DiastasisProtectionLevel(val labelPt: String, val summaryPt: String) 
 }
 
 enum class WorkoutIntensity(val labelPt: String) {
-    LIGHT("Leve / Restaurativo"),
-    MODERATE("Moderado / Seguro"),
-    CHALLENGING("Intenso / Desafiador");
+    LIGHT("Leve"),
+    MODERATE("Moderado"),
+    CHALLENGING("Intenso");
 
     companion object {
         fun fromRaw(raw: String?): WorkoutIntensity =
@@ -84,10 +84,10 @@ enum class WorkoutIntensity(val labelPt: String) {
 }
 
 enum class AbdominalComfortStatus(val labelPt: String) {
-    NOT_APPLICABLE("Não aplicável"),
-    COMFORTABLE("Confortável — sem estufamento ou dor"),
-    MILD_TENSION("Tensão leve controlada"),
-    CONING_NOTICED("Notei estufamento/cone na linha alba");
+    NOT_APPLICABLE("Não se aplica"),
+    COMFORTABLE("Confortável, sem estufar nem doer"),
+    MILD_TENSION("Tensão leve"),
+    CONING_NOTICED("A barriga estufou (cone)");
 
     companion object {
         fun fromRaw(raw: String?): AbdominalComfortStatus =
@@ -98,26 +98,32 @@ enum class AbdominalComfortStatus(val labelPt: String) {
 enum class MuscleGroupId(
     val id: String,
     val labelPt: String,
-    val isPosteriorPrimary: Boolean
+    val isPosteriorPrimary: Boolean,
+    /** Regiões do mapa corporal (frente) que este grupo acende. */
+    val frontRegions: List<String> = emptyList(),
+    /** Regiões do mapa corporal (costas) que este grupo acende. */
+    val backRegions: List<String> = emptyList()
 ) {
-    CHEST("chest", "Peitoral", false),
-    FRONT_DELTS("front_delts", "Deltoide Anterior", false),
-    SIDE_DELTS("side_delts", "Deltoide Lateral", false),
-    REAR_DELTS("rear_delts", "Deltoide Posterior", true),
-    BICEPS("biceps", "Bíceps", false),
-    TRICEPS("triceps", "Tríceps", true),
-    FOREARMS("forearms", "Antebraços", false),
-    UPPER_BACK("upper_back", "Trapézio Superior", true),
-    LATS("lats", "Grande Dorsal", true),
-    MID_BACK("mid_back", "Romboides e Meio das Costas", true),
-    LOWER_BACK("lower_back", "Lombar / Eretores", true),
-    TRANSVERSE_ABDOMINIS("transverse_abdominis", "Transverso do Abdômen (Core Profundo)", false),
-    OBLIQUES("obliques", "Oblíquos", false),
-    GLUTES("glutes", "Glúteos", true),
-    QUADS("quads", "Quadríceps", false),
-    HAMSTRINGS("hamstrings", "Posterior de Coxa", true),
-    ADDUCTORS("adductors", "Adutores de Coxa", false),
-    CALVES("calves", "Panturrilhas", true);
+    CHEST("chest", "Peitoral", false, frontRegions = listOf("chest")),
+    FRONT_DELTS("front_delts", "Ombro (frente)", false, frontRegions = listOf("deltoids")),
+    SIDE_DELTS("side_delts", "Ombro (lateral)", false, frontRegions = listOf("deltoids"), backRegions = listOf("deltoids")),
+    REAR_DELTS("rear_delts", "Ombro (posterior)", true, backRegions = listOf("deltoids")),
+    BICEPS("biceps", "Bíceps", false, frontRegions = listOf("biceps")),
+    TRICEPS("triceps", "Tríceps", true, frontRegions = listOf("triceps"), backRegions = listOf("triceps")),
+    FOREARMS("forearms", "Antebraços", false, frontRegions = listOf("forearm"), backRegions = listOf("forearm")),
+    UPPER_BACK("upper_back", "Trapézio", true, frontRegions = listOf("trapezius"), backRegions = listOf("trapezius")),
+    LATS("lats", "Dorsal", true, backRegions = listOf("upper-back")),
+    MID_BACK("mid_back", "Meio das costas", true, backRegions = listOf("upper-back", "trapezius")),
+    LOWER_BACK("lower_back", "Lombar", true, backRegions = listOf("lower-back")),
+    TRANSVERSE_ABDOMINIS("transverse_abdominis", "Core profundo", false, frontRegions = listOf("abs", "obliques")),
+    ABS("abs", "Abdômen", false, frontRegions = listOf("abs")),
+    OBLIQUES("obliques", "Oblíquos", false, frontRegions = listOf("obliques")),
+    GLUTES("glutes", "Glúteos", true, backRegions = listOf("gluteal")),
+    HIP_ABDUCTORS("hip_abductors", "Glúteo médio", true, backRegions = listOf("gluteal")),
+    QUADS("quads", "Quadríceps", false, frontRegions = listOf("quadriceps")),
+    HAMSTRINGS("hamstrings", "Posterior de coxa", true, backRegions = listOf("hamstring")),
+    ADDUCTORS("adductors", "Adutores", false, frontRegions = listOf("adductors"), backRegions = listOf("adductors")),
+    CALVES("calves", "Panturrilhas", true, frontRegions = listOf("calves"), backRegions = listOf("calves"));
 
     companion object {
         fun fromId(raw: String?): MuscleGroupId? =
@@ -167,6 +173,8 @@ data class StudentProfile(
             val h = heightCm / 100.0
             return if (h > 0.5) weightKg / (h * h) else 0.0
         }
+
+    val firstName: String get() = name.trim().substringBefore(' ').ifBlank { "Aluno" }
 }
 
 @Keep
@@ -213,7 +221,7 @@ data class GymEquipmentConfig(
     val customItems: List<String> = emptyList(),
     val customEquipment: List<CustomEquipmentItem> = emptyList(),
     val maxDumbbellKg: Int = 14,
-    val gymNotes: String = "Estação multifuncional de 4 torres estilo Athletic Dinamic, halteres e esteira.",
+    val gymNotes: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
@@ -242,8 +250,19 @@ data class ExerciseInstruction(
     val breathingCue: String = "",
     val mistakesToAvoid: List<String> = emptyList(),
     val postpartumSafetyNote: String = "",
-    val safetyVerified: Boolean = true
+    val safetyVerified: Boolean = true,
+    /** Id na biblioteca embutida (liga o exercício ao vídeo). Vazio em treinos antigos gerados por IA. */
+    val libraryId: String = "",
+    /** Maior que zero quando a série é contada por tempo, em segundos. */
+    val timedSeconds: Int = 0,
+    val perSide: Boolean = false,
+    /** Incremento de carga do aparelho; zero quando o exercício não usa carga. */
+    val loadStepKg: Double = 1.0
 ) {
+    val isTimed: Boolean get() = timedSeconds > 0
+    val usesLoad: Boolean get() = loadStepKg > 0.0
+    val isWarmup: Boolean get() = phase == "WARMUP"
+
     fun toFirestoreMap(): Map<String, Any> = mapOf(
         "exerciseId" to exerciseId,
         "name" to name,
@@ -263,11 +282,14 @@ data class ExerciseInstruction(
         "breathingCue" to breathingCue,
         "mistakesToAvoid" to mistakesToAvoid,
         "postpartumSafetyNote" to postpartumSafetyNote,
-        "safetyVerified" to safetyVerified
+        "safetyVerified" to safetyVerified,
+        "libraryId" to libraryId,
+        "timedSeconds" to timedSeconds,
+        "perSide" to perSide,
+        "loadStepKg" to loadStepKg
     )
 
     companion object {
-        @Suppress("UNCHECKED_CAST")
         fun fromRawMap(raw: Map<String, Any?>): ExerciseInstruction {
             fun listOfStrings(key: String): List<String> =
                 (raw[key] as? List<*>)?.mapNotNull { it?.toString() } ?: emptyList()
@@ -291,7 +313,11 @@ data class ExerciseInstruction(
                 breathingCue = raw["breathingCue"]?.toString().orEmpty(),
                 mistakesToAvoid = listOfStrings("mistakesToAvoid"),
                 postpartumSafetyNote = raw["postpartumSafetyNote"]?.toString().orEmpty(),
-                safetyVerified = (raw["safetyVerified"] as? Boolean) ?: true
+                safetyVerified = (raw["safetyVerified"] as? Boolean) ?: true,
+                libraryId = raw["libraryId"]?.toString().orEmpty(),
+                timedSeconds = (raw["timedSeconds"] as? Number)?.toInt() ?: 0,
+                perSide = (raw["perSide"] as? Boolean) ?: false,
+                loadStepKg = (raw["loadStepKg"] as? Number)?.toDouble() ?: 1.0
             )
         }
     }
@@ -318,6 +344,7 @@ data class WorkoutPlan(
 ) {
     val sexEnum: BiologicalSex get() = BiologicalSex.fromRaw(profileSex)
     val intensityEnum: WorkoutIntensity get() = WorkoutIntensity.fromRaw(intensity)
+    val totalSets: Int get() = exercises.sumOf { it.sets }
 }
 
 @Keep
@@ -325,19 +352,25 @@ data class WorkoutPlan(
 data class ExerciseLogEntry(
     val exerciseName: String = "",
     val completedSets: Int = 0,
-    val maxLoadKg: Double = 0.0
+    val maxLoadKg: Double = 0.0,
+    val libraryId: String = "",
+    val bestReps: Int = 0
 ) {
     fun toFirestoreMap(): Map<String, Any> = mapOf(
         "exerciseName" to exerciseName,
         "completedSets" to completedSets,
-        "maxLoadKg" to maxLoadKg
+        "maxLoadKg" to maxLoadKg,
+        "libraryId" to libraryId,
+        "bestReps" to bestReps
     )
 
     companion object {
         fun fromRawMap(raw: Map<String, Any?>): ExerciseLogEntry = ExerciseLogEntry(
             exerciseName = raw["exerciseName"]?.toString().orEmpty(),
             completedSets = (raw["completedSets"] as? Number)?.toInt() ?: 0,
-            maxLoadKg = (raw["maxLoadKg"] as? Number)?.toDouble() ?: 0.0
+            maxLoadKg = (raw["maxLoadKg"] as? Number)?.toDouble() ?: 0.0,
+            libraryId = raw["libraryId"]?.toString().orEmpty(),
+            bestReps = (raw["bestReps"] as? Number)?.toInt() ?: 0
         )
     }
 }

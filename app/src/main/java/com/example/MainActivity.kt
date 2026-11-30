@@ -1,5 +1,6 @@
 package com.example
 
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
@@ -31,7 +33,6 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -41,6 +42,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,6 +56,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.firebase.configureAppCheck
 import com.example.data.firebase.signOutUser
 import com.example.domain.GymEquipmentConfig
+import com.example.ui.components.Panel
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.ExerciseTutorScreen
 import com.example.ui.screens.GymEquipmentScreen
@@ -62,28 +65,30 @@ import com.example.ui.screens.ProfilesScreen
 import com.example.ui.screens.TrainScreen
 import com.example.ui.screens.WorkoutDetailScreen
 import com.example.ui.theme.ClinicalSage
+import com.example.ui.theme.CrimsonSoftContainer
+import com.example.ui.theme.OnCrimsonSoft
 import com.example.ui.theme.PaleMintContainer
 import com.example.ui.theme.TreinosMvTheme
 import com.example.ui.viewmodel.DataUiState
 import com.example.ui.viewmodel.GenerationUiState
-import com.example.ui.viewmodel.ImageGenUiState
 import com.example.ui.viewmodel.TreinosViewModel
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.auth
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // STEP 1 (REQUIRED): Configure App Check with launch intent BEFORE setContent or ViewModels
+        // O App Check precisa estar configurado antes de qualquer tela ou ViewModel.
         configureAppCheck(this, intent)
 
         enableEdgeToEdge()
 
         setContent {
             TreinosMvTheme {
-                TreinosMvRoot()
+                TreinosRoot()
             }
         }
     }
@@ -106,46 +111,79 @@ private enum class MainTab(
     PROFILES("Perfis", Icons.Rounded.People, Icons.Outlined.PeopleOutline)
 }
 
+private const val MODE_PREFS = "app_mode"
+private const val KEY_LOCAL_MODE = "local_mode"
+
+private fun currentFirebaseUser(): FirebaseUser? = runCatching { Firebase.auth.currentUser }.getOrNull()
+
 @Composable
-private fun TreinosMvRoot() {
-    var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+private fun TreinosRoot() {
+    val context = LocalContext.current
+    val modePrefs = remember(context) { context.getSharedPreferences(MODE_PREFS, Context.MODE_PRIVATE) }
+    var currentUser by remember { mutableStateOf(currentFirebaseUser()) }
+    var localMode by remember { mutableStateOf(modePrefs.getBoolean(KEY_LOCAL_MODE, false)) }
+    // Só tenta o login automático na primeira abertura; depois de sair, a pessoa escolhe.
+    var autoSignIn by remember { mutableStateOf(true) }
 
     DisposableEffect(Unit) {
-        val listener = FirebaseAuth.AuthStateListener { auth ->
-            currentUser = auth.currentUser
-        }
-        Firebase.auth.addAuthStateListener(listener)
-        onDispose { Firebase.auth.removeAuthStateListener(listener) }
+        val listener = FirebaseAuth.AuthStateListener { auth -> currentUser = auth.currentUser }
+        val attached = runCatching { Firebase.auth.addAuthStateListener(listener) }.isSuccess
+        onDispose { if (attached) runCatching { Firebase.auth.removeAuthStateListener(listener) } }
     }
 
-    if (currentUser == null) {
-        AuthScreen(onAuthSuccess = { currentUser = Firebase.auth.currentUser })
-    } else {
-        val uid = currentUser!!.uid
-        val email = currentUser!!.email
-        key(uid) {
-            AuthenticatedAppShell(
-                currentUserId = uid,
-                userEmail = email,
-                onSignedOut = { currentUser = null }
+    fun setLocalMode(enabled: Boolean) {
+        modePrefs.edit().putBoolean(KEY_LOCAL_MODE, enabled).apply()
+        localMode = enabled
+    }
+
+    val user = currentUser
+    when {
+        user != null -> key(user.uid) {
+            AppShell(
+                storageKey = user.uid,
+                userEmail = user.email,
+                localMode = false,
+                onSignedOut = {
+                    autoSignIn = false
+                    currentUser = null
+                },
+                onSignIn = {}
             )
         }
+
+        localMode -> key("local") {
+            AppShell(
+                storageKey = "local",
+                userEmail = null,
+                localMode = true,
+                onSignedOut = {},
+                onSignIn = { setLocalMode(false) }
+            )
+        }
+
+        else -> AuthScreen(
+            onAuthSuccess = { currentUser = currentFirebaseUser() },
+            onUseLocal = { setLocalMode(true) },
+            tryAutoSignIn = autoSignIn
+        )
     }
 }
 
 @Composable
-private fun AuthenticatedAppShell(
-    currentUserId: String,
+private fun AppShell(
+    storageKey: String,
     userEmail: String?,
-    onSignedOut: () -> Unit
+    localMode: Boolean,
+    onSignedOut: () -> Unit,
+    onSignIn: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
 
     val viewModel: TreinosViewModel = viewModel(
-        key = currentUserId,
-        factory = TreinosViewModel.provideFactory(context)
+        key = storageKey,
+        factory = TreinosViewModel.provideFactory(context, localMode)
     )
 
     val profilesState by viewModel.profilesState.collectAsStateWithLifecycle()
@@ -154,265 +192,265 @@ private fun AuthenticatedAppShell(
     val sessionsState by viewModel.sessionsState.collectAsStateWithLifecycle()
     val activeProfile by viewModel.activeProfile.collectAsStateWithLifecycle()
     val generationState by viewModel.generationState.collectAsStateWithLifecycle()
-    val swapState by viewModel.swapState.collectAsStateWithLifecycle()
-    val imageGenMap by viewModel.imageGenMap.collectAsStateWithLifecycle()
     val customEquipAnalyzeState by viewModel.customEquipAnalyzeState.collectAsStateWithLifecycle()
     val pendingCreatedWorkouts by viewModel.pendingCreatedWorkouts.collectAsStateWithLifecycle()
     val coachState by viewModel.coachState.collectAsStateWithLifecycle()
     val setProgressMap by viewModel.setProgressMap.collectAsStateWithLifecycle()
     val restTimer by viewModel.restTimer.collectAsStateWithLifecycle()
     val bannerMessage by viewModel.bannerMessage.collectAsStateWithLifecycle()
+    val aiSettings by viewModel.aiSettings.collectAsStateWithLifecycle()
+    val mediaState by viewModel.mediaState.collectAsStateWithLifecycle()
 
-    var currentTab by remember { mutableStateOf(MainTab.TRAIN) }
-    var activeWorkoutId by remember { mutableStateOf<String?>(null) }
-    var activeExerciseIndex by remember { mutableStateOf<Int?>(null) }
+    var currentTab by rememberSaveable { mutableStateOf(MainTab.TRAIN) }
+    var activeWorkoutId by rememberSaveable { mutableStateOf<String?>(null) }
+    var activeExerciseIndex by rememberSaveable { mutableStateOf<Int?>(null) }
 
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(bannerMessage) {
-        val msg = bannerMessage
-        if (!msg.isNullOrBlank()) {
-            snackbarHostState.showSnackbar(msg)
+        val message = bannerMessage
+        if (!message.isNullOrBlank()) {
+            snackbarHostState.showSnackbar(message)
             viewModel.clearBannerMessage()
         }
     }
 
-    // Automatically open newly generated workout plan
+    // Abre o treino recém-montado.
     LaunchedEffect(generationState) {
-        if (generationState is GenerationUiState.Success) {
-            activeWorkoutId = (generationState as GenerationUiState.Success).workoutId
+        val state = generationState
+        if (state is GenerationUiState.Success) {
+            activeWorkoutId = state.workoutId
             activeExerciseIndex = null
             viewModel.resetGenerationState()
         }
     }
 
     val profiles = (profilesState as? DataUiState.Success)?.data.orEmpty()
-    val gymConfig = (gymEquipmentState as? DataUiState.Success)?.data ?: GymEquipmentConfig(userId = currentUserId)
+    val gymConfig = (gymEquipmentState as? DataUiState.Success)?.data ?: GymEquipmentConfig(userId = storageKey)
     val workouts = (workoutsState as? DataUiState.Success)?.data.orEmpty()
     val sessions = (sessionsState as? DataUiState.Success)?.data.orEmpty()
 
     val selectedWorkout = workouts.firstOrNull { it.id == activeWorkoutId }
         ?: activeWorkoutId?.let { pendingCreatedWorkouts[it] }
-    val selectedExercise = if (selectedWorkout != null && activeExerciseIndex != null) {
-        selectedWorkout.exercises.getOrNull(activeExerciseIndex!!)
+    val exerciseIndex = activeExerciseIndex
+    val selectedExercise = if (selectedWorkout != null && exerciseIndex != null) {
+        selectedWorkout.exercises.getOrNull(exerciseIndex)
     } else null
 
-    // Full-screen Exercise Tutor destination
-    if (selectedWorkout != null && selectedExercise != null && activeExerciseIndex != null) {
-        val sets = viewModel.getOrInitSets(selectedWorkout.id, selectedExercise)
-        val plateKey = "${selectedWorkout.id}:${selectedExercise.exerciseId}"
-        val plateState = imageGenMap[plateKey] ?: ImageGenUiState.Idle
-
-        ExerciseTutorScreen(
-            workout = selectedWorkout,
-            exerciseIndex = activeExerciseIndex!!,
-            exercise = selectedExercise,
-            activeProfile = activeProfile ?: profiles.firstOrNull { it.id == selectedWorkout.profileId },
-            sets = sets,
-            restTimer = restTimer,
-            imageGenState = plateState,
-            swapState = swapState,
-            coachState = coachState,
-            onBack = { activeExerciseIndex = null },
-            onToggleSet = { setIdx -> viewModel.toggleSetCompleted(selectedWorkout.id, selectedExercise, setIdx) },
-            onAdjustLoad = { setIdx, delta -> viewModel.updateSetLoad(selectedWorkout.id, selectedExercise, setIdx, delta) },
-            onAdjustReps = { setIdx, delta -> viewModel.updateSetReps(selectedWorkout.id, selectedExercise, setIdx, delta) },
-            onStartTimer = { secs -> viewModel.startRestTimer(secs, selectedExercise.name) },
-            onTogglePauseTimer = { viewModel.togglePauseRestTimer() },
-            onAddTimerSeconds = { extra -> viewModel.addRestSeconds(extra) },
-            onDismissTimer = { viewModel.dismissRestTimer() },
-            onGenerateAiPlate = { viewModel.generateAnatomicalPlate(selectedWorkout, selectedExercise) },
-            onSwapExercise = { reason ->
-                val prof = activeProfile ?: profiles.firstOrNull { it.id == selectedWorkout.profileId }
-                if (prof != null) {
-                    viewModel.swapExerciseInWorkout(
-                        workout = selectedWorkout,
-                        profile = prof,
-                        exerciseIndex = activeExerciseIndex!!,
-                        reason = reason,
-                        onSwapped = { viewModel.resetSwapState() }
-                    )
-                }
-            },
-            onAskCoach = { q ->
-                val prof = activeProfile ?: profiles.firstOrNull { it.id == selectedWorkout.profileId }
-                if (prof != null) {
-                    viewModel.askBiomechanicsCoach(prof, selectedExercise, q)
-                }
-            },
-            onResetCoach = { viewModel.resetCoachState() }
-        )
-        return
+    // Deixa os vídeos do treino aberto prontos antes de chegar em cada exercício.
+    LaunchedEffect(selectedWorkout?.id) {
+        selectedWorkout?.let { viewModel.prefetchMedia(it) }
     }
 
-    // Full-screen Workout Overview destination
-    if (selectedWorkout != null) {
-        WorkoutDetailScreen(
-            workout = selectedWorkout,
-            setProgressMap = setProgressMap,
-            restTimer = restTimer,
-            onBack = { activeWorkoutId = null },
-            onOpenExercise = { idx -> activeExerciseIndex = idx },
-            onDismissTimer = { viewModel.dismissRestTimer() },
-            onFinishWorkout = { rpe, comfort, notes ->
-                viewModel.completeWorkoutSession(
+    Box(modifier = Modifier.fillMaxSize()) {
+        when {
+            selectedWorkout != null && selectedExercise != null && exerciseIndex != null -> {
+                val workoutProfile = profiles.firstOrNull { it.id == selectedWorkout.profileId } ?: activeProfile
+                val sets = setProgressMap["${selectedWorkout.id}:${selectedExercise.exerciseId}"]
+                    ?.takeIf { it.size == selectedExercise.sets }
+                    ?: viewModel.getOrInitSets(selectedWorkout, selectedExercise)
+
+                ExerciseTutorScreen(
                     workout = selectedWorkout,
-                    perceivedExertion = rpe,
-                    comfortStatus = comfort,
-                    notes = notes,
-                    onComplete = {
-                        activeWorkoutId = null
-                        currentTab = MainTab.HISTORY
+                    exerciseIndex = exerciseIndex,
+                    exercise = selectedExercise,
+                    activeProfile = workoutProfile,
+                    sets = sets,
+                    restTimer = restTimer,
+                    coachState = coachState,
+                    alternatives = {
+                        workoutProfile?.let { viewModel.alternativesFor(selectedWorkout, exerciseIndex, it) }.orEmpty()
+                    },
+                    onBack = { activeExerciseIndex = null },
+                    onGoToExercise = { target ->
+                        if (target in selectedWorkout.exercises.indices) activeExerciseIndex = target
+                    },
+                    onToggleSet = { index -> viewModel.toggleSetCompleted(selectedWorkout, selectedExercise, index) },
+                    onAdjustLoad = { index, delta -> viewModel.updateSetLoad(selectedWorkout, selectedExercise, index, delta) },
+                    onAdjustReps = { index, delta -> viewModel.updateSetReps(selectedWorkout, selectedExercise, index, delta) },
+                    onTogglePauseTimer = viewModel::togglePauseRestTimer,
+                    onAddTimerSeconds = viewModel::addRestSeconds,
+                    onDismissTimer = viewModel::dismissRestTimer,
+                    onReplaceExercise = { candidate ->
+                        workoutProfile?.let {
+                            viewModel.replaceExercise(selectedWorkout, it, exerciseIndex, candidate)
+                        }
+                    },
+                    onAskCoach = { question ->
+                        workoutProfile?.let { viewModel.askCoach(it, selectedExercise, question) }
+                    },
+                    onResetCoach = viewModel::resetCoachState
+                )
+            }
+
+            selectedWorkout != null -> {
+                WorkoutDetailScreen(
+                    workout = selectedWorkout,
+                    setProgressMap = setProgressMap,
+                    restTimer = restTimer,
+                    onBack = { activeWorkoutId = null },
+                    onOpenExercise = { index -> activeExerciseIndex = index },
+                    onTogglePauseTimer = viewModel::togglePauseRestTimer,
+                    onAddTimerSeconds = viewModel::addRestSeconds,
+                    onDismissTimer = viewModel::dismissRestTimer,
+                    onFinishWorkout = { rpe, comfort, notes ->
+                        viewModel.completeWorkoutSession(
+                            workout = selectedWorkout,
+                            perceivedExertion = rpe,
+                            comfortStatus = comfort,
+                            notes = notes,
+                            onComplete = {
+                                activeWorkoutId = null
+                                currentTab = MainTab.HISTORY
+                            }
+                        )
                     }
                 )
             }
-        )
-        return
-    }
 
-    // Adaptive Root Tabs Shell (NavigationBar on Compact, NavigationRail on Expanded)
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val useNavRail = maxWidth >= 600.dp
+            else -> BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val useNavRail = maxWidth >= 600.dp
 
-        Scaffold(
-            containerColor = MaterialTheme.colorScheme.background,
-            snackbarHost = { SnackbarHost(snackbarHostState) },
-            bottomBar = {
-                if (!useNavRail) {
-                    NavigationBar(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        tonalElevation = 0.dp
-                    ) {
-                        MainTab.entries.forEach { tab ->
-                            val selected = currentTab == tab
-                            NavigationBarItem(
-                                selected = selected,
-                                onClick = { currentTab = tab },
-                                modifier = Modifier.testTag("nav_tab_${tab.name.lowercase()}"),
-                                icon = {
-                                    Icon(
-                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                        contentDescription = tab.label
+                Scaffold(
+                    containerColor = MaterialTheme.colorScheme.background,
+                    bottomBar = {
+                        if (!useNavRail) {
+                            NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
+                                MainTab.entries.forEach { tab ->
+                                    val selected = currentTab == tab
+                                    NavigationBarItem(
+                                        selected = selected,
+                                        onClick = { currentTab = tab },
+                                        modifier = Modifier.testTag("nav_tab_${tab.name.lowercase()}"),
+                                        icon = {
+                                            Icon(
+                                                imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                                contentDescription = null
+                                            )
+                                        },
+                                        label = { Text(tab.label, style = MaterialTheme.typography.labelMedium) },
+                                        colors = NavigationBarItemDefaults.colors(
+                                            selectedIconColor = ClinicalSage,
+                                            selectedTextColor = ClinicalSage,
+                                            indicatorColor = PaleMintContainer
+                                        )
                                     )
-                                },
-                                label = { Text(tab.label) },
-                                colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = ClinicalSage,
-                                    selectedTextColor = ClinicalSage,
-                                    indicatorColor = PaleMintContainer
-                                )
-                            )
+                                }
+                            }
                         }
                     }
-                }
-            }
-        ) { innerPadding ->
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-            ) {
-                if (useNavRail) {
-                    NavigationRail(
-                        containerColor = MaterialTheme.colorScheme.surface
+                ) { innerPadding ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(innerPadding)
                     ) {
-                        MainTab.entries.forEach { tab ->
-                            val selected = currentTab == tab
-                            NavigationRailItem(
-                                selected = selected,
-                                onClick = { currentTab = tab },
-                                icon = {
-                                    Icon(
-                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                        contentDescription = tab.label
+                        if (useNavRail) {
+                            NavigationRail(containerColor = MaterialTheme.colorScheme.surface) {
+                                MainTab.entries.forEach { tab ->
+                                    val selected = currentTab == tab
+                                    NavigationRailItem(
+                                        selected = selected,
+                                        onClick = { currentTab = tab },
+                                        icon = {
+                                            Icon(
+                                                imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                                contentDescription = null
+                                            )
+                                        },
+                                        label = { Text(tab.label) }
                                     )
-                                },
-                                label = { Text(tab.label) }
-                            )
+                                }
+                            }
                         }
-                    }
-                }
 
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.TopCenter
-                ) {
-                    val contentModifier = Modifier.widthIn(max = 680.dp)
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                            val contentModifier = Modifier.widthIn(max = 680.dp)
+                            when (val state = profilesState) {
+                                is DataUiState.Loading -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                    CircularProgressIndicator(color = ClinicalSage)
+                                }
 
-                    if (profilesState is DataUiState.Loading) {
-                        Box(
-                            modifier = Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            CircularProgressIndicator(color = ClinicalSage)
-                        }
-                    } else if (profilesState is DataUiState.Error) {
-                        Surface(
-                            modifier = Modifier.padding(24.dp),
-                            color = MaterialTheme.colorScheme.errorContainer,
-                            shape = MaterialTheme.shapes.medium
-                        ) {
-                            Text(
-                                text = (profilesState as DataUiState.Error).message,
-                                color = MaterialTheme.colorScheme.onErrorContainer,
-                                modifier = Modifier.padding(16.dp)
-                            )
-                        }
-                    } else {
-                        when (currentTab) {
-                            MainTab.TRAIN -> TrainScreen(
-                                profiles = profiles,
-                                activeProfile = activeProfile,
-                                gymEquipment = gymConfig,
-                                workouts = workouts,
-                                generationState = generationState,
-                                onSelectProfile = viewModel::selectProfile,
-                                onGoToProfiles = { currentTab = MainTab.PROFILES },
-                                onGoToEquipment = { currentTab = MainTab.GYM },
-                                onGenerateWorkout = viewModel::generateWorkout,
-                                onOpenWorkout = { plan -> activeWorkoutId = plan.id },
-                                onDeleteWorkout = viewModel::deleteWorkout,
-                                modifier = contentModifier
-                            )
+                                is DataUiState.Error -> Panel(
+                                    color = CrimsonSoftContainer,
+                                    modifier = Modifier.padding(24.dp)
+                                ) {
+                                    Text(state.message, color = OnCrimsonSoft, style = MaterialTheme.typography.bodyMedium)
+                                }
 
-                            MainTab.GYM -> GymEquipmentScreen(
-                                currentConfig = gymConfig,
-                                customEquipAnalyzeState = customEquipAnalyzeState,
-                                onSaveConfig = { cfg, silent -> viewModel.saveGymEquipment(cfg, silent) },
-                                onAnalyzeCustomEquipment = { name, onAdded ->
-                                    viewModel.analyzeAndAddCustomEquipment(name, onAdded)
-                                },
-                                onRemoveCustomEquipment = viewModel::removeCustomEquipment,
-                                onResetAnalyzeState = viewModel::resetCustomEquipAnalyzeState,
-                                modifier = contentModifier
-                            )
-
-                            MainTab.HISTORY -> HistoryScreen(
-                                sessions = sessions,
-                                activeProfile = activeProfile,
-                                modifier = contentModifier
-                            )
-
-                            MainTab.PROFILES -> ProfilesScreen(
-                                profiles = profiles,
-                                activeProfile = activeProfile,
-                                userEmail = userEmail,
-                                onSelectProfile = viewModel::selectProfile,
-                                onSaveProfile = { profile -> viewModel.saveProfile(profile) },
-                                onDeleteProfile = viewModel::deleteProfile,
-                                onSignOut = {
-                                    signOutUser(
-                                        credentialManager = credentialManager,
-                                        scope = scope,
-                                        onSignOutComplete = onSignedOut
+                                is DataUiState.Success -> when (currentTab) {
+                                    MainTab.TRAIN -> TrainScreen(
+                                        profiles = profiles,
+                                        activeProfile = activeProfile,
+                                        gymEquipment = gymConfig,
+                                        workouts = workouts,
+                                        setProgressMap = setProgressMap,
+                                        generationState = generationState,
+                                        onSelectProfile = viewModel::selectProfile,
+                                        onGoToProfiles = { currentTab = MainTab.PROFILES },
+                                        onGoToEquipment = { currentTab = MainTab.GYM },
+                                        onGenerateWorkout = viewModel::generateWorkout,
+                                        onOpenWorkout = { plan -> activeWorkoutId = plan.id },
+                                        onDeleteWorkout = viewModel::deleteWorkout,
+                                        modifier = contentModifier
                                     )
-                                },
-                                modifier = contentModifier
-                            )
+
+                                    MainTab.GYM -> GymEquipmentScreen(
+                                        currentConfig = gymConfig,
+                                        customEquipAnalyzeState = customEquipAnalyzeState,
+                                        onSaveConfig = { config, silent -> viewModel.saveGymEquipment(config, silent) },
+                                        onAnalyzeCustomEquipment = { name, onAdded ->
+                                            viewModel.analyzeAndAddCustomEquipment(name, onAdded)
+                                        },
+                                        onRemoveCustomEquipment = viewModel::removeCustomEquipment,
+                                        onResetAnalyzeState = viewModel::resetCustomEquipAnalyzeState,
+                                        modifier = contentModifier
+                                    )
+
+                                    MainTab.HISTORY -> HistoryScreen(
+                                        sessions = sessions,
+                                        activeProfile = activeProfile,
+                                        modifier = contentModifier
+                                    )
+
+                                    MainTab.PROFILES -> ProfilesScreen(
+                                        profiles = profiles,
+                                        activeProfile = activeProfile,
+                                        userEmail = userEmail,
+                                        isLocalMode = localMode,
+                                        aiSettings = aiSettings,
+                                        mediaState = mediaState,
+                                        appVersion = BuildConfig.VERSION_NAME,
+                                        onSelectProfile = viewModel::selectProfile,
+                                        onSaveProfile = { profile -> viewModel.saveProfile(profile) },
+                                        onDeleteProfile = viewModel::deleteProfile,
+                                        onSaveAiSettings = viewModel::updateAiSettings,
+                                        onDownloadMedia = viewModel::downloadAllMedia,
+                                        onClearMedia = viewModel::clearMedia,
+                                        onSignOut = {
+                                            signOutUser(
+                                                credentialManager = credentialManager,
+                                                scope = scope,
+                                                onSignOutComplete = onSignedOut
+                                            )
+                                        },
+                                        onSignIn = onSignIn,
+                                        modifier = contentModifier
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             }
         }
+
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = 92.dp)
+        )
     }
 }

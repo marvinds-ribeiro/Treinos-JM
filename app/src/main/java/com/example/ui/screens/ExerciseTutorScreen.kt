@@ -1,9 +1,8 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,57 +14,44 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.Send
-import androidx.compose.material.icons.rounded.AccessibilityNew
-import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Air
 import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.FormatListNumbered
-import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Psychology
-import androidx.compose.material.icons.rounded.RadioButtonUnchecked
-import androidx.compose.material.icons.rounded.Remove
-import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.SwapHoriz
-import androidx.compose.material.icons.rounded.Timer
-import androidx.compose.material.icons.rounded.WarningAmber
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -76,35 +62,61 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.data.SetProgress
 import com.example.domain.ExerciseInstruction
 import com.example.domain.GymEquipmentCatalog
+import com.example.domain.LibraryExercise
+import com.example.domain.MuscleGroupId
 import com.example.domain.StudentProfile
+import com.example.domain.WorkoutGenerator
 import com.example.domain.WorkoutPlan
-import com.example.ui.components.AnatomicalDiagramCard
-import com.example.ui.components.EquipmentVectorIllustration
+import com.example.ui.components.ControlShape
+import com.example.ui.components.EquipmentImage
+import com.example.ui.components.ExerciseStage
+import com.example.ui.components.MuscleTag
+import com.example.ui.components.Panel
+import com.example.ui.components.PanelDivider
+import com.example.ui.components.PrimaryButton
+import com.example.ui.components.QuietButton
+import com.example.ui.components.RestTimerPanel
+import com.example.ui.components.ScreenGutter
+import com.example.ui.components.Stepper
+import com.example.ui.components.equipmentTypeForKey
 import com.example.ui.theme.AmberSoftContainer
 import com.example.ui.theme.AnatomicalCrimson
 import com.example.ui.theme.ClinicalSage
 import com.example.ui.theme.CrimsonSoftContainer
-import com.example.ui.theme.EditorialHairline
+import com.example.ui.theme.MeasureStyle
 import com.example.ui.theme.MonoFontFamily
+import com.example.ui.theme.MutedAsh
 import com.example.ui.theme.OnAmberSoft
+import com.example.ui.theme.OnCrimsonSoft
+import com.example.ui.theme.OnPaleMint
 import com.example.ui.theme.PaleMintContainer
+import com.example.ui.theme.SoftLinen
+import com.example.ui.theme.SoftSlate
 import com.example.ui.theme.TherapeuticAmber
 import com.example.ui.viewmodel.CoachStreamUiState
-import com.example.ui.viewmodel.GenerationUiState
-import com.example.ui.viewmodel.ImageGenUiState
 import com.example.ui.viewmodel.RestTimerState
-import com.example.ui.viewmodel.SetProgress
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** Texto da prescrição: "3 × 10–12", "2 × 60 s", "1 × 10 min". */
+fun prescriptionLabel(exercise: ExerciseInstruction): String {
+    val side = if (exercise.perSide) " cada lado" else ""
+    return "${exercise.sets} × ${exercise.reps}$side"
+}
+
+fun equipmentLabel(equipmentKey: String): String = when (equipmentKey) {
+    "bodyweight" -> "Peso do corpo"
+    else -> GymEquipmentCatalog.findById(equipmentKey)?.shortLabel ?: "Aparelho"
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ExerciseTutorScreen(
     workout: WorkoutPlan,
@@ -113,34 +125,46 @@ fun ExerciseTutorScreen(
     activeProfile: StudentProfile?,
     sets: List<SetProgress>,
     restTimer: RestTimerState,
-    imageGenState: ImageGenUiState,
-    swapState: GenerationUiState,
     coachState: CoachStreamUiState,
+    alternatives: () -> List<LibraryExercise>,
     onBack: () -> Unit,
+    onGoToExercise: (Int) -> Unit,
     onToggleSet: (Int) -> Unit,
     onAdjustLoad: (Int, Double) -> Unit,
     onAdjustReps: (Int, Int) -> Unit,
-    onStartTimer: (Int) -> Unit,
     onTogglePauseTimer: () -> Unit,
     onAddTimerSeconds: (Int) -> Unit,
     onDismissTimer: () -> Unit,
-    onGenerateAiPlate: () -> Unit,
-    onSwapExercise: (String) -> Unit,
+    onReplaceExercise: (LibraryExercise) -> Unit,
     onAskCoach: (String) -> Unit,
     onResetCoach: () -> Unit
 ) {
     BackHandler(onBack = onBack)
 
-    var visualTab by remember { mutableIntStateOf(0) } // 0 = Interactive Canvas, 1 = AI Plate
+    // O celular fica apoiado durante o treino: a tela não pode apagar.
+    val view = LocalView.current
+    DisposableEffect(view) {
+        view.keepScreenOn = true
+        onDispose { view.keepScreenOn = false }
+    }
+
     var showSwapSheet by remember { mutableStateOf(false) }
     var showCoachSheet by remember { mutableStateOf(false) }
-
-    val equipmentVectorType = remember(exercise.equipmentKey, exercise.equipmentName) {
-        GymEquipmentCatalog.vectorTypeForKey(exercise.equipmentKey, exercise.equipmentName)
-    }
+    val listState = rememberLazyListState()
 
     LaunchedEffect(exercise.exerciseId) {
         onResetCoach()
+        listState.scrollToItem(0)
+    }
+
+    val firstPending = sets.indexOfFirst { !it.completed }
+    val allDone = sets.isNotEmpty() && firstPending == -1
+    val isLast = exerciseIndex >= workout.exercises.lastIndex
+    val nextExercise = workout.exercises.getOrNull(exerciseIndex + 1)
+    val nextUp = when {
+        firstPending >= 0 -> "A seguir: série ${firstPending + 1} de ${sets.size}"
+        nextExercise != null -> "A seguir: ${nextExercise.name}"
+        else -> "Era a última série do treino"
     }
 
     Scaffold(
@@ -150,14 +174,15 @@ fun ExerciseTutorScreen(
                 title = {
                     Column {
                         Text(
-                            text = exercise.name,
-                            style = MaterialTheme.typography.titleMedium,
-                            maxLines = 1
+                            text = "Exercício ${exerciseIndex + 1} de ${workout.exercises.size}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
-                            text = "Exercício ${exerciseIndex + 1} de ${workout.exercises.size} • ${exercise.sets}x ${exercise.reps}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            text = exercise.name,
+                            style = MaterialTheme.typography.titleLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 },
@@ -167,326 +192,119 @@ fun ExerciseTutorScreen(
                     }
                 },
                 actions = {
-                    FilledTonalButton(
+                    TextButton(
                         onClick = { showSwapSheet = true },
                         modifier = Modifier
-                            .padding(end = 8.dp)
-                            .testTag("swap_exercise_button"),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                            .heightIn(min = 48.dp)
+                            .testTag("swap_exercise_button")
                     ) {
-                        Icon(Icons.Rounded.SwapHoriz, contentDescription = "Trocar exercício", modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Trocar", style = MaterialTheme.typography.labelMedium)
+                        Icon(Icons.Rounded.SwapHoriz, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Trocar", style = MaterialTheme.typography.labelLarge)
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
-                )
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
             )
+        },
+        bottomBar = {
+            if (restTimer.active) {
+                RestTimerPanel(
+                    state = restTimer,
+                    nextUp = nextUp,
+                    onTogglePause = onTogglePauseTimer,
+                    onAddSeconds = onAddTimerSeconds,
+                    onDismiss = onDismissTimer
+                )
+            } else {
+                ExerciseNavigationBar(
+                    hasPrevious = exerciseIndex > 0,
+                    isLast = isLast,
+                    emphasized = allDone,
+                    onPrevious = { onGoToExercise(exerciseIndex - 1) },
+                    onNext = { if (isLast) onBack() else onGoToExercise(exerciseIndex + 1) }
+                )
+            }
         }
     ) { innerPadding ->
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            contentPadding = PaddingValues(start = ScreenGutter, end = ScreenGutter, top = 4.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Equipment Identification Strip (so user instantly knows which machine to use)
-            item {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, EditorialHairline)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+            item(key = "stage") {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    ExerciseStage(exercise = exercise, sex = workout.sexEnum)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, EditorialHairline),
-                            modifier = Modifier.size(58.dp)
-                        ) {
-                            EquipmentVectorIllustration(
-                                type = equipmentVectorType,
-                                compact = true,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Equipamento",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = ClinicalSage
-                            )
-                            Text(
-                                text = exercise.equipmentName,
-                                style = MaterialTheme.typography.titleSmall
-                            )
-                            Text(
-                                text = "Carga sugerida: ${exercise.suggestedLoad} • Descanso: ${exercise.restSeconds}s",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                        exercise.primaryMuscles.forEach { MuscleTag(muscleId = it, primary = true) }
+                        exercise.secondaryMuscles.forEach { MuscleTag(muscleId = it, primary = false) }
                     }
                 }
             }
 
-            // Dual Visual Stage Selector: Interactive Animated Canvas vs On-Demand AI Plate
-            item {
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    SegmentedButton(
-                        selected = visualTab == 0,
-                        onClick = { visualTab = 0 },
-                        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-                        modifier = Modifier.testTag("visual_tab_canvas")
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(Icons.Rounded.AccessibilityNew, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Text("Anatomia Animada")
-                        }
-                    }
-                    SegmentedButton(
-                        selected = visualTab == 1,
-                        onClick = { visualTab = 1 },
-                        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-                        modifier = Modifier.testTag("visual_tab_ai")
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(Icons.Rounded.Image, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Text("Prancha IA")
-                        }
-                    }
-                }
+            item(key = "how") { HowToPanel(exercise) }
+
+            item(key = "sets") {
+                SetsPanel(
+                    exercise = exercise,
+                    sets = sets,
+                    onToggleSet = onToggleSet,
+                    onAdjustLoad = onAdjustLoad,
+                    onAdjustReps = onAdjustReps
+                )
             }
 
-            item {
-                if (visualTab == 0) {
-                    AnatomicalDiagramCard(
-                        sex = workout.sexEnum,
-                        primaryMuscles = exercise.primaryMuscles,
-                        secondaryMuscles = exercise.secondaryMuscles,
-                        postpartumSafeMode = workout.postpartumSafeApplied,
-                        breathingCue = exercise.breathingCue
-                    )
-                } else {
-                    AiAnatomicalPlateCard(
-                        imageGenState = imageGenState,
-                        exerciseName = exercise.name,
-                        onGenerate = onGenerateAiPlate
-                    )
-                }
+            if (exercise.postureCues.isNotEmpty() || exercise.mistakesToAvoid.isNotEmpty() || exercise.breathingCue.isNotBlank()) {
+                item(key = "posture") { PosturePanel(exercise) }
             }
 
-            // Active Rest Timer Widget
-            if (restTimer.active) {
-                item {
-                    RestTimerCard(
-                        state = restTimer,
-                        onTogglePause = onTogglePauseTimer,
-                        onAdd15s = { onAddTimerSeconds(15) },
-                        onDismiss = onDismissTimer
-                    )
-                }
+            if (workout.postpartumSafeApplied || !exercise.safetyVerified) {
+                item(key = "postpartum") { PostpartumNote(exercise) }
             }
 
-            // Postpartum Anti-Diastasis Clinical Safety Card
-            if (workout.postpartumSafeApplied || !exercise.safetyVerified || exercise.postpartumSafetyNote.isNotBlank()) {
-                item {
-                    val isFlagged = !exercise.safetyVerified
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(18.dp),
-                        color = if (isFlagged) CrimsonSoftContainer else AmberSoftContainer,
-                        border = BorderStroke(
-                            1.5.dp,
-                            if (isFlagged) AnatomicalCrimson.copy(alpha = 0.5f) else TherapeuticAmber.copy(alpha = 0.4f)
-                        )
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Icon(
-                                    imageVector = if (isFlagged) Icons.Rounded.WarningAmber else Icons.Rounded.Shield,
-                                    contentDescription = "Segurança Pós-Parto",
-                                    tint = if (isFlagged) AnatomicalCrimson else TherapeuticAmber
-                                )
-                                Text(
-                                    text = if (isFlagged) {
-                                        "Alerta Anti-Diástase — Recomendado Trocar"
-                                    } else {
-                                        "Segurança Anti-Diástase & Pós-Cesárea"
-                                    },
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = if (isFlagged) AnatomicalCrimson else OnAmberSoft
-                                )
-                            }
-                            Text(
-                                text = exercise.postpartumSafetyNote.ifBlank {
-                                    "Mantenha a coluna neutra e expire suavemente no esforço para proteger a linha alba."
-                                },
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = if (isFlagged) AnatomicalCrimson else OnAmberSoft
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Interactive Sets & Load Logger Card
-            item {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, EditorialHairline)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("Séries e Cargas", style = MaterialTheme.typography.titleMedium)
-                            OutlinedButton(
-                                onClick = { onStartTimer(exercise.restSeconds) },
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                modifier = Modifier.testTag("manual_rest_timer_btn")
-                            ) {
-                                Icon(Icons.Rounded.Timer, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text("${exercise.restSeconds}s", style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFontFamily))
-                            }
-                        }
-
-                        sets.forEachIndexed { idx, setItem ->
-                            SetRowItem(
-                                setProgress = setItem,
-                                onToggleDone = { onToggleSet(idx) },
-                                onLoadDelta = { delta -> onAdjustLoad(idx, delta) },
-                                onRepsDelta = { delta -> onAdjustReps(idx, delta) }
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Mind-Muscle Activation Cue (Crimson Accent)
-            if (exercise.muscleActivationCue.isNotBlank()) {
-                item {
-                    InstructionHighlightCard(
-                        icon = Icons.Rounded.Psychology,
-                        iconTint = AnatomicalCrimson,
-                        containerColor = CrimsonSoftContainer.copy(alpha = 0.55f),
-                        title = "Como Acionar o Músculo Alvo",
-                        body = exercise.muscleActivationCue
-                    )
-                }
-            }
-
-            // Step-by-step Execution Guide
-            if (exercise.executionSteps.isNotEmpty()) {
-                item {
-                    InstructionListCard(
-                        icon = Icons.Rounded.FormatListNumbered,
-                        iconTint = ClinicalSage,
-                        title = "Execução Passo a Passo",
-                        numbered = true,
-                        items = exercise.executionSteps
-                    )
-                }
-            }
-
-            // Posture Checkpoints
-            if (exercise.postureCues.isNotEmpty()) {
-                item {
-                    InstructionListCard(
-                        icon = Icons.Rounded.AccessibilityNew,
-                        iconTint = ClinicalSage,
-                        title = "Cuidados com a Postura",
-                        numbered = false,
-                        items = exercise.postureCues
-                    )
-                }
-            }
-
-            // Common Mistakes to Avoid
-            if (exercise.mistakesToAvoid.isNotEmpty()) {
-                item {
-                    InstructionListCard(
-                        icon = Icons.Rounded.WarningAmber,
-                        iconTint = TherapeuticAmber,
-                        title = "O Que Evitar",
-                        numbered = false,
-                        items = exercise.mistakesToAvoid
-                    )
-                }
-            }
-
-            // Live Biomechanics AI Coach CTA
-            item {
-                OutlinedButton(
+            item(key = "coach") {
+                QuietButton(
+                    text = "Perguntar ao tutor",
+                    icon = Icons.Rounded.AutoAwesome,
                     onClick = { showCoachSheet = true },
+                    enabled = activeProfile != null,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(52.dp)
-                        .testTag("ask_biomechanics_coach_btn"),
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.5.dp, ClinicalSage)
-                ) {
-                    Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = ClinicalSage)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Tirar Dúvida de Postura com Tutor IA", color = ClinicalSage)
-                }
-                Spacer(modifier = Modifier.height(20.dp))
+                        .testTag("ask_biomechanics_coach_btn")
+                )
             }
         }
     }
 
     if (showSwapSheet) {
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ModalBottomSheet(
             onDismissRequest = { showSwapSheet = false },
-            sheetState = sheetState,
-            containerColor = MaterialTheme.colorScheme.surface
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = MaterialTheme.colorScheme.background
         ) {
-            SwapExerciseSheetContent(
-                exerciseName = exercise.name,
-                swapState = swapState,
-                onDismiss = { showSwapSheet = false },
-                onConfirmSwap = { reason ->
-                    onSwapExercise(reason)
+            SwapSheet(
+                currentName = exercise.name,
+                options = remember(exercise.exerciseId) { alternatives() },
+                onPick = { picked ->
+                    showSwapSheet = false
+                    onReplaceExercise(picked)
                 }
             )
         }
     }
 
     if (showCoachSheet && activeProfile != null) {
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ModalBottomSheet(
             onDismissRequest = { showCoachSheet = false },
-            sheetState = sheetState,
-            containerColor = MaterialTheme.colorScheme.surface
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = MaterialTheme.colorScheme.background
         ) {
-            BiomechanicsCoachSheetContent(
+            CoachSheet(
                 exerciseName = exercise.name,
                 postpartumMode = workout.postpartumSafeApplied,
                 coachState = coachState,
@@ -497,385 +315,213 @@ fun ExerciseTutorScreen(
 }
 
 @Composable
-private fun AiAnatomicalPlateCard(
-    imageGenState: ImageGenUiState,
-    exerciseName: String,
-    onGenerate: () -> Unit
+private fun ExerciseNavigationBar(
+    hasPrevious: Boolean,
+    isLast: Boolean,
+    emphasized: Boolean,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit
 ) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, EditorialHairline)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            when (imageGenState) {
-                is ImageGenUiState.Idle -> {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(220.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(Color(0xFFFAF9F6)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.padding(20.dp)
-                        ) {
-                            Icon(
-                                Icons.Rounded.AutoAwesome,
-                                contentDescription = null,
-                                tint = AnatomicalCrimson,
-                                modifier = Modifier.size(36.dp)
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                text = "Prancha Anatômica IA",
-                                style = MaterialTheme.typography.titleMedium
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = "Gere sob demanda um desenho técnico em preto e branco com os músculos ativos destacados em vermelho para \"$exerciseName\".",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center
-                            )
-                        }
-                    }
-                    Button(
-                        onClick = onGenerate,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp)
-                            .testTag("generate_ai_plate_button"),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = ClinicalSage)
-                    ) {
-                        Icon(Icons.Rounded.AutoAwesome, contentDescription = null)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Gerar Ilustração Anatômica (IA)")
-                    }
-                }
-
-                is ImageGenUiState.Loading -> {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(260.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(Color(0xFFFAF9F6)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                            modifier = Modifier.padding(24.dp)
-                        ) {
-                            CircularProgressIndicator(color = AnatomicalCrimson)
-                            Text(
-                                text = "Desenhando prancha anatômica em P&B com músculos vermelhos...",
-                                style = MaterialTheme.typography.titleSmall,
-                                textAlign = TextAlign.Center
-                            )
-                            Text(
-                                text = "A geração de imagem por IA leva cerca de 30–60 segundos. Você pode voltar à aba 'Anatomia Animada' enquanto espera.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center
-                            )
-                        }
-                    }
-                }
-
-                is ImageGenUiState.Success -> {
-                    Image(
-                        bitmap = imageGenState.bitmap.asImageBitmap(),
-                        contentDescription = "Prancha anatômica IA de $exerciseName",
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(320.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(Color.White),
-                        contentScale = ContentScale.Fit
-                    )
-                    OutlinedButton(
-                        onClick = onGenerate,
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Text("Gerar nova variação IA")
-                    }
-                }
-
-                is ImageGenUiState.Error -> {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp),
-                        color = CrimsonSoftContainer
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(Icons.Rounded.ErrorOutline, contentDescription = null, tint = AnatomicalCrimson)
-                            Text(
-                                text = "Não foi possível gerar a imagem IA",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = AnatomicalCrimson
-                            )
-                            Text(
-                                text = imageGenState.message,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = AnatomicalCrimson,
-                                textAlign = TextAlign.Center
-                            )
-                            OutlinedButton(onClick = onGenerate, shape = RoundedCornerShape(12.dp)) {
-                                Text("Tentar novamente")
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun RestTimerCard(
-    state: RestTimerState,
-    onTogglePause: () -> Unit,
-    onAdd15s: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    val progress = if (state.totalSeconds > 0) {
-        state.remainingSeconds.toFloat() / state.totalSeconds
-    } else 0f
-
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        color = ClinicalSage
-    ) {
+    Surface(color = MaterialTheme.colorScheme.background) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+                .navigationBarsPadding()
+                .padding(horizontal = ScreenGutter, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center, modifier = Modifier.size(54.dp)) {
-                    CircularProgressIndicator(
-                        progress = { progress },
-                        modifier = Modifier.fillMaxSize(),
-                        color = Color.White,
-                        trackColor = Color.White.copy(alpha = 0.25f),
-                        strokeWidth = 4.dp
+            if (hasPrevious) {
+                FilledTonalIconButton(
+                    onClick = onPrevious,
+                    modifier = Modifier.size(58.dp),
+                    shape = ControlShape,
+                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                        containerColor = SoftLinen,
+                        contentColor = MaterialTheme.colorScheme.onSurface
                     )
-                    Text(
-                        text = "${state.remainingSeconds}s",
-                        style = MaterialTheme.typography.labelLarge.copy(fontFamily = MonoFontFamily),
-                        color = Color.White
-                    )
-                }
-                Column {
-                    Text(
-                        text = if (state.remainingSeconds == 0) "Descanso concluído!" else "Descanso Ativo",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = Color.White
-                    )
-                    Text(
-                        text = "Respire fundo e prepare a próxima série",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.85f)
-                    )
+                ) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Exercício anterior")
                 }
             }
-
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                IconButton(onClick = onAdd15s, modifier = Modifier.testTag("timer_add_15")) {
-                    Text(
-                        "+15",
-                        style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFontFamily),
-                        color = Color.White
-                    )
-                }
-                IconButton(onClick = onTogglePause, modifier = Modifier.testTag("timer_pause_resume")) {
-                    Icon(
-                        imageVector = if (state.running) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        contentDescription = if (state.running) "Pausar cronômetro" else "Retomar cronômetro",
-                        tint = Color.White
-                    )
-                }
-                IconButton(onClick = onDismiss, modifier = Modifier.testTag("timer_dismiss")) {
-                    Icon(Icons.Rounded.Close, contentDescription = "Fechar cronômetro", tint = Color.White)
-                }
+            val label = if (isLast) "Voltar ao treino" else "Próximo exercício"
+            if (emphasized) {
+                PrimaryButton(
+                    text = label,
+                    icon = if (isLast) Icons.Rounded.Check else Icons.AutoMirrored.Rounded.ArrowForward,
+                    onClick = onNext,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("next_exercise_button")
+                )
+            } else {
+                QuietButton(
+                    text = label,
+                    onClick = onNext,
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 58.dp)
+                        .testTag("next_exercise_button")
+                )
             }
         }
     }
 }
 
 @Composable
-private fun SetRowItem(
-    setProgress: SetProgress,
-    onToggleDone: () -> Unit,
-    onLoadDelta: (Double) -> Unit,
-    onRepsDelta: (Int) -> Unit
-) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
-        color = if (setProgress.completed) PaleMintContainer.copy(alpha = 0.6f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-    ) {
+private fun HowToPanel(exercise: ExerciseInstruction) {
+    val equipmentType = remember(exercise.equipmentKey, exercise.equipmentName) {
+        equipmentTypeForKey(exercise.equipmentKey, exercise.equipmentName)
+    }
+    Panel {
+        Text("Como fazer", style = MaterialTheme.typography.titleLarge)
+        Spacer(modifier = Modifier.height(14.dp))
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                IconButton(
-                    onClick = onToggleDone,
-                    modifier = Modifier.testTag("set_checkbox_${setProgress.setNumber}")
-                ) {
-                    Icon(
-                        imageVector = if (setProgress.completed) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-                        contentDescription = "Marcar série ${setProgress.setNumber}",
-                        tint = if (setProgress.completed) ClinicalSage else MaterialTheme.colorScheme.outline
-                    )
-                }
+            EquipmentImage(
+                type = equipmentType,
+                modifier = Modifier
+                    .size(64.dp)
+                    .clip(RoundedCornerShape(16.dp))
+            )
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    text = "S${setProgress.setNumber}",
-                    style = MaterialTheme.typography.labelLarge.copy(fontFamily = MonoFontFamily)
+                    text = equipmentLabel(exercise.equipmentKey),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = ClinicalSage
                 )
-            }
-
-            // Load adjuster (kg)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                FilledTonalIconButton(
-                    onClick = { onLoadDelta(-1.0) },
-                    modifier = Modifier.size(32.dp)
-                ) {
-                    Icon(Icons.Rounded.Remove, contentDescription = "Diminuir carga", modifier = Modifier.size(16.dp))
-                }
                 Text(
-                    text = "${"%.0f".format(setProgress.loadKg)}kg",
-                    style = MaterialTheme.typography.labelLarge.copy(fontFamily = MonoFontFamily)
+                    text = exercise.equipmentName.ifBlank { "Use o aparelho indicado." },
+                    style = MaterialTheme.typography.bodyMedium
                 )
-                FilledTonalIconButton(
-                    onClick = { onLoadDelta(1.0) },
-                    modifier = Modifier.size(32.dp)
-                ) {
-                    Icon(Icons.Rounded.Add, contentDescription = "Aumentar carga", modifier = Modifier.size(16.dp))
-                }
-            }
-
-            // Reps adjuster
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                FilledTonalIconButton(
-                    onClick = { onRepsDelta(-1) },
-                    modifier = Modifier.size(32.dp)
-                ) {
-                    Icon(Icons.Rounded.Remove, contentDescription = "Diminuir repetições", modifier = Modifier.size(16.dp))
-                }
-                Text(
-                    text = "${setProgress.repsDone}x",
-                    style = MaterialTheme.typography.labelLarge.copy(fontFamily = MonoFontFamily)
-                )
-                FilledTonalIconButton(
-                    onClick = { onRepsDelta(1) },
-                    modifier = Modifier.size(32.dp)
-                ) {
-                    Icon(Icons.Rounded.Add, contentDescription = "Aumentar repetições", modifier = Modifier.size(16.dp))
-                }
             }
         }
-    }
-}
-
-@Composable
-private fun InstructionHighlightCard(
-    icon: ImageVector,
-    iconTint: Color,
-    containerColor: Color,
-    title: String,
-    body: String
-) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        color = containerColor,
-        border = BorderStroke(1.dp, iconTint.copy(alpha = 0.25f))
-    ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(20.dp))
-                Text(title, style = MaterialTheme.typography.titleSmall, color = iconTint)
-            }
-            Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
-        }
-    }
-}
-
-@Composable
-private fun InstructionListCard(
-    icon: ImageVector,
-    iconTint: Color,
-    title: String,
-    numbered: Boolean,
-    items: List<String>
-) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, EditorialHairline)
-    ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(20.dp))
-                Text(title, style = MaterialTheme.typography.titleMedium)
-            }
-            items.forEachIndexed { idx, step ->
-                Row(
-                    verticalAlignment = Alignment.Top,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = iconTint.copy(alpha = 0.14f),
-                        modifier = Modifier.size(24.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
+        if (exercise.executionSteps.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(16.dp))
+            PanelDivider()
+            Spacer(modifier = Modifier.height(16.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                exercise.executionSteps.forEachIndexed { index, step ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(CircleShape)
+                                .background(PaleMintContainer),
+                            contentAlignment = Alignment.Center
+                        ) {
                             Text(
-                                text = if (numbered) "${idx + 1}" else "•",
-                                style = MaterialTheme.typography.labelMedium,
+                                text = "${index + 1}",
+                                fontFamily = MonoFontFamily,
                                 fontWeight = FontWeight.Bold,
-                                color = iconTint
+                                color = OnPaleMint,
+                                style = MaterialTheme.typography.labelLarge
                             )
                         }
+                        Text(
+                            text = step,
+                            style = MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(top = 2.dp)
+                        )
                     }
-                    Text(
-                        text = step,
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.weight(1f)
+                }
+            }
+        }
+        if (exercise.muscleActivationCue.isNotBlank()) {
+            Spacer(modifier = Modifier.height(16.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(CrimsonSoftContainer)
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .padding(top = 6.dp)
+                        .size(10.dp)
+                        .clip(CircleShape)
+                        .background(AnatomicalCrimson)
+                )
+                Text(
+                    text = exercise.muscleActivationCue,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = OnCrimsonSoft,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SetsPanel(
+    exercise: ExerciseInstruction,
+    sets: List<SetProgress>,
+    onToggleSet: (Int) -> Unit,
+    onAdjustLoad: (Int, Double) -> Unit,
+    onAdjustReps: (Int, Int) -> Unit
+) {
+    val firstPending = sets.indexOfFirst { !it.completed }
+    var editing by remember(exercise.exerciseId) { mutableIntStateOf(-1) }
+    val focused = if (editing in sets.indices) editing else firstPending
+    val doneCount = sets.count { it.completed }
+
+    Panel(modifier = Modifier.testTag("sets_panel")) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Séries", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+            Text(
+                text = prescriptionLabel(exercise),
+                style = MeasureStyle,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = buildString {
+                append("Descanso de ${exercise.restSeconds} s")
+                if (exercise.suggestedLoad.isNotBlank()) append(" · ${exercise.suggestedLoad}")
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+        LinearProgressIndicator(
+            progress = { if (sets.isEmpty()) 0f else doneCount.toFloat() / sets.size },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(6.dp)
+                .clip(CircleShape),
+            color = ClinicalSage,
+            trackColor = SoftLinen,
+            drawStopIndicator = {}
+        )
+        Spacer(modifier = Modifier.height(14.dp))
+
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            sets.forEachIndexed { index, set ->
+                if (index == focused) {
+                    FocusedSet(
+                        exercise = exercise,
+                        set = set,
+                        total = sets.size,
+                        onLoad = { delta -> onAdjustLoad(index, delta) },
+                        onReps = { delta -> onAdjustReps(index, delta) },
+                        onToggle = {
+                            editing = -1
+                            onToggleSet(index)
+                        }
+                    )
+                } else {
+                    CompactSet(
+                        exercise = exercise,
+                        set = set,
+                        onClick = { editing = index }
                     )
                 }
             }
@@ -883,91 +529,270 @@ private fun InstructionListCard(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun SwapExerciseSheetContent(
-    exerciseName: String,
-    swapState: GenerationUiState,
-    onDismiss: () -> Unit,
-    onConfirmSwap: (String) -> Unit
-) {
-    val quickReasons = listOf(
-        "Senti pressão no abdômen / linha alba",
-        "Aparelho ocupado no condomínio",
-        "Desconforto articular ou na lombar",
-        "Quero alternativa usando halteres"
-    )
-    var selectedReason by remember { mutableStateOf(quickReasons.first()) }
-    var customReason by remember { mutableStateOf("") }
+private fun loadText(exercise: ExerciseInstruction, set: SetProgress): String =
+    if (exercise.usesLoad) "${WorkoutGenerator.formatKg(set.loadKg)} kg" else "peso do corpo"
 
+private fun effortText(exercise: ExerciseInstruction, set: SetProgress): String = when {
+    exercise.isTimed && set.repsDone >= 120 -> "${set.repsDone / 60} min"
+    exercise.isTimed -> "${set.repsDone} s"
+    else -> "${set.repsDone} rep"
+}
+
+@Composable
+private fun FocusedSet(
+    exercise: ExerciseInstruction,
+    set: SetProgress,
+    total: Int,
+    onLoad: (Double) -> Unit,
+    onReps: (Int) -> Unit,
+    onToggle: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(if (set.completed) PaleMintContainer else SoftLinen.copy(alpha = 0.6f))
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Text(
+            text = "Série ${set.setNumber} de $total",
+            style = MaterialTheme.typography.titleMedium
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (exercise.usesLoad) {
+                val step = exercise.loadStepKg.takeIf { it > 0.0 } ?: 1.0
+                Stepper(
+                    value = WorkoutGenerator.formatKg(set.loadKg),
+                    unit = "kg",
+                    onMinus = { onLoad(-step) },
+                    onPlus = { onLoad(step) },
+                    minusLabel = "Diminuir carga",
+                    plusLabel = "Aumentar carga",
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            val timedStep = if (set.repsDone >= 120) 60 else 5
+            Stepper(
+                value = when {
+                    exercise.isTimed && set.repsDone >= 120 -> "${set.repsDone / 60}"
+                    else -> "${set.repsDone}"
+                },
+                unit = when {
+                    exercise.isTimed && set.repsDone >= 120 -> "min"
+                    exercise.isTimed -> "segundos"
+                    else -> "repetições"
+                },
+                onMinus = { onReps(if (exercise.isTimed) -timedStep else -1) },
+                onPlus = { onReps(if (exercise.isTimed) timedStep else 1) },
+                minusLabel = "Diminuir",
+                plusLabel = "Aumentar",
+                modifier = Modifier.weight(1f)
+            )
+        }
+        if (set.completed) {
+            QuietButton(
+                text = "Desmarcar série",
+                onClick = onToggle,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("set_checkbox_${set.setNumber}")
+            )
+        } else {
+            PrimaryButton(
+                text = "Concluir série",
+                icon = Icons.Rounded.Check,
+                onClick = onToggle,
+                modifier = Modifier.testTag("set_checkbox_${set.setNumber}")
+            )
+        }
+    }
+}
+
+@Composable
+private fun CompactSet(exercise: ExerciseInstruction, set: SetProgress, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(28.dp)
+                .clip(CircleShape)
+                .background(if (set.completed) ClinicalSage else SoftLinen),
+            contentAlignment = Alignment.Center
+        ) {
+            if (set.completed) {
+                Icon(Icons.Rounded.Check, contentDescription = "Concluída", tint = Color.White, modifier = Modifier.size(18.dp))
+            } else {
+                Text(
+                    text = "${set.setNumber}",
+                    fontFamily = MonoFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = SoftSlate
+                )
+            }
+        }
+        Text(
+            text = "Série ${set.setNumber}",
+            style = MaterialTheme.typography.titleSmall,
+            color = if (set.completed) MaterialTheme.colorScheme.onSurface else SoftSlate,
+            modifier = Modifier.weight(1f)
+        )
+        Text(
+            text = "${loadText(exercise, set)} × ${effortText(exercise, set)}",
+            style = MaterialTheme.typography.bodyMedium,
+            fontFamily = MonoFontFamily,
+            fontWeight = FontWeight.Medium,
+            color = if (set.completed) MaterialTheme.colorScheme.onSurface else MutedAsh
+        )
+    }
+}
+
+@Composable
+private fun PosturePanel(exercise: ExerciseInstruction) {
+    Panel {
+        Text("Postura e erros comuns", style = MaterialTheme.typography.titleLarge)
+        if (exercise.postureCues.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(14.dp))
+            CueGroup(
+                heading = "Faça",
+                icon = Icons.Rounded.Check,
+                tint = ClinicalSage,
+                container = PaleMintContainer,
+                items = exercise.postureCues
+            )
+        }
+        if (exercise.mistakesToAvoid.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(16.dp))
+            CueGroup(
+                heading = "Evite",
+                icon = Icons.Rounded.Close,
+                tint = TherapeuticAmber,
+                container = AmberSoftContainer,
+                items = exercise.mistakesToAvoid
+            )
+        }
+        if (exercise.breathingCue.isNotBlank()) {
+            Spacer(modifier = Modifier.height(16.dp))
+            PanelDivider()
+            Spacer(modifier = Modifier.height(14.dp))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Rounded.Air, contentDescription = null, tint = SoftSlate, modifier = Modifier.size(22.dp))
+                Text(
+                    text = exercise.breathingCue,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CueGroup(heading: String, icon: ImageVector, tint: Color, container: Color, items: List<String>) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(text = heading, style = MaterialTheme.typography.titleSmall, color = tint)
+        items.forEach { line ->
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(
+                    modifier = Modifier
+                        .size(24.dp)
+                        .clip(CircleShape)
+                        .background(container),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp))
+                }
+                Text(
+                    text = line,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(top = 1.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PostpartumNote(exercise: ExerciseInstruction) {
+    val flagged = !exercise.safetyVerified
+    Panel(color = if (flagged) CrimsonSoftContainer else AmberSoftContainer) {
+        Text(
+            text = if (flagged) "Atenção: peça outro exercício" else "Proteção pós-parto",
+            style = MaterialTheme.typography.titleMedium,
+            color = if (flagged) OnCrimsonSoft else OnAmberSoft
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = exercise.postpartumSafetyNote.ifBlank {
+                "Mantenha o tronco neutro e solte o ar no esforço. Se a barriga estufar em cone, pare e troque o exercício."
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (flagged) OnCrimsonSoft else OnAmberSoft
+        )
+    }
+}
+
+@Composable
+private fun SwapSheet(currentName: String, options: List<LibraryExercise>, onPick: (LibraryExercise) -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp)
-            .padding(bottom = 32.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .padding(horizontal = ScreenGutter)
+            .padding(bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Text("Substituir Exercício com IA", style = MaterialTheme.typography.headlineSmall)
+        Text("Trocar exercício", style = MaterialTheme.typography.headlineSmall)
         Text(
-            text = "Atual: $exerciseName",
-            style = MaterialTheme.typography.bodySmall,
+            text = if (options.isEmpty()) {
+                "Não há outro exercício parecido com os aparelhos marcados na aba Academia."
+            } else {
+                "Opções que trabalham o mesmo que $currentName, com o que existe na sua academia."
+            },
+            style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            quickReasons.forEach { reason ->
-                FilterChip(
-                    selected = selectedReason == reason && customReason.isBlank(),
-                    onClick = {
-                        selectedReason = reason
-                        customReason = ""
-                    },
-                    label = { Text(reason) }
-                )
-            }
-        }
-
-        OutlinedTextField(
-            value = customReason,
-            onValueChange = { customReason = it.take(150) },
-            label = { Text("Ou descreva outro motivo") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        if (swapState is GenerationUiState.Error) {
-            Text(swapState.message, style = MaterialTheme.typography.bodySmall, color = AnatomicalCrimson)
-        }
-
-        val isSwapping = swapState is GenerationUiState.Loading
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            OutlinedButton(
-                onClick = onDismiss,
-                enabled = !isSwapping,
-                modifier = Modifier.weight(1f)
+        Spacer(modifier = Modifier.height(4.dp))
+        options.forEach { option ->
+            val key = option.equipment.firstOrNull()?.substringBefore('|') ?: "bodyweight"
+            Panel(
+                contentPadding = PaddingValues(12.dp),
+                onClick = { onPick(option) },
+                modifier = Modifier.testTag("swap_option_${option.id}")
             ) {
-                Text("Cancelar")
-            }
-            Button(
-                onClick = { onConfirmSwap(customReason.ifBlank { selectedReason }) },
-                enabled = !isSwapping,
-                modifier = Modifier
-                    .weight(1.4f)
-                    .testTag("confirm_swap_exercise_btn")
-            ) {
-                if (isSwapping) {
-                    CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Trocando...")
-                } else {
-                    Text("Gerar Substituto Seguro")
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    EquipmentImage(
+                        type = equipmentTypeForKey(key),
+                        modifier = Modifier
+                            .size(60.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                    )
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(option.name, style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            text = "${equipmentLabel(key)} · ${option.primary.joinToString { MuscleGroupId.labelFor(it) }}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
         }
@@ -976,7 +801,7 @@ private fun SwapExerciseSheetContent(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun BiomechanicsCoachSheetContent(
+private fun CoachSheet(
     exerciseName: String,
     postpartumMode: Boolean,
     coachState: CoachStreamUiState,
@@ -984,44 +809,60 @@ private fun BiomechanicsCoachSheetContent(
 ) {
     val quickPrompts = if (postpartumMode) {
         listOf(
-            "Como saber se minha barriga está estufando (diástase)?",
-            "Como ajustar a altura da polia ou banco?",
-            "Como respirar corretamente nesse exercício?"
+            "Como sei se a barriga está estufando?",
+            "Como respirar neste exercício?",
+            "Como ajustar o aparelho para mim?"
         )
     } else {
         listOf(
-            "Como ajustar a altura da polia ou banco?",
-            "Não estou sentindo o músculo alvo, o que corrigir?",
-            "Qual cadência ideal de descida e subida?"
+            "Não sinto o músculo. O que corrigir?",
+            "Qual o ritmo de subida e descida?",
+            "Como ajustar o aparelho para mim?"
         )
     }
     var question by remember { mutableStateOf("") }
+    val busy = coachState is CoachStreamUiState.Loading || coachState is CoachStreamUiState.Streaming
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp)
-            .padding(bottom = 32.dp),
+            .padding(horizontal = ScreenGutter)
+            .padding(bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("Tutor Biomecânico IA", style = MaterialTheme.typography.headlineSmall)
+        Text("Tutor", style = MaterialTheme.typography.headlineSmall)
         Text(
-            text = "Pergunte sobre execução, postura ou segurança em: $exerciseName",
-            style = MaterialTheme.typography.bodySmall,
+            text = "Dúvidas sobre $exerciseName.",
+            style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
+        when (coachState) {
+            is CoachStreamUiState.Idle -> Unit
+            is CoachStreamUiState.Loading -> CoachAnswer(coachState.question, "Pensando…", muted = true)
+            is CoachStreamUiState.Streaming -> CoachAnswer(coachState.question, coachState.text)
+            is CoachStreamUiState.Success -> CoachAnswer(coachState.question, coachState.text)
+            is CoachStreamUiState.Error -> CoachAnswer(coachState.question, coachState.message, error = true)
+        }
+
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            quickPrompts.forEach { q ->
-                FilterChip(
-                    selected = false,
-                    onClick = { onSendQuestion(q) },
-                    label = { Text(q) }
-                )
+            quickPrompts.forEach { prompt ->
+                Surface(
+                    onClick = { onSendQuestion(prompt) },
+                    enabled = !busy,
+                    shape = RoundedCornerShape(14.dp),
+                    color = PaleMintContainer,
+                    contentColor = OnPaleMint,
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Box(contentAlignment = Alignment.CenterStart, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                        Text(prompt, style = MaterialTheme.typography.labelMedium)
+                    }
+                }
             }
         }
 
@@ -1033,9 +874,12 @@ private fun BiomechanicsCoachSheetContent(
             OutlinedTextField(
                 value = question,
                 onValueChange = { question = it.take(200) },
-                label = { Text("Sua dúvida sobre este exercício") },
+                label = { Text("Sua dúvida") },
                 singleLine = true,
-                modifier = Modifier.weight(1f)
+                shape = ControlShape,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("coach_question_field")
             )
             FilledTonalIconButton(
                 onClick = {
@@ -1044,65 +888,37 @@ private fun BiomechanicsCoachSheetContent(
                         question = ""
                     }
                 },
-                enabled = coachState !is CoachStreamUiState.Loading && coachState !is CoachStreamUiState.Streaming,
-                modifier = Modifier.size(52.dp)
+                enabled = !busy && question.isNotBlank(),
+                modifier = Modifier.size(56.dp),
+                shape = ControlShape,
+                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                    containerColor = ClinicalSage,
+                    contentColor = Color.White
+                )
             ) {
                 Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "Enviar pergunta")
             }
         }
+    }
+}
 
-        when (coachState) {
-            is CoachStreamUiState.Idle -> Unit
-            is CoachStreamUiState.Loading -> {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.padding(vertical = 8.dp)
-                ) {
-                    CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                    Text("Analisando biomecânica...", style = MaterialTheme.typography.bodyMedium)
-                }
+@Composable
+private fun CoachAnswer(question: String, answer: String, muted: Boolean = false, error: Boolean = false) {
+    Panel(color = if (error) CrimsonSoftContainer else MaterialTheme.colorScheme.surface) {
+        Text(
+            text = question,
+            style = MaterialTheme.typography.labelMedium,
+            color = if (error) OnCrimsonSoft else MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = answer,
+            style = MaterialTheme.typography.bodyLarge,
+            color = when {
+                error -> OnCrimsonSoft
+                muted -> MutedAsh
+                else -> MaterialTheme.colorScheme.onSurface
             }
-            is CoachStreamUiState.Streaming -> {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                    color = PaleMintContainer.copy(alpha = 0.55f)
-                ) {
-                    Text(
-                        text = coachState.text,
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(14.dp)
-                    )
-                }
-            }
-            is CoachStreamUiState.Success -> {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                    color = PaleMintContainer.copy(alpha = 0.65f)
-                ) {
-                    Text(
-                        text = coachState.text,
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(14.dp)
-                    )
-                }
-            }
-            is CoachStreamUiState.Error -> {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                    color = CrimsonSoftContainer
-                ) {
-                    Text(
-                        text = coachState.message,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = AnatomicalCrimson,
-                        modifier = Modifier.padding(14.dp)
-                    )
-                }
-            }
-        }
+        )
     }
 }

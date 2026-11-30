@@ -26,7 +26,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 
-class TreinosRepository(private val db: FirebaseFirestore) {
+class TreinosRepository(private val db: FirebaseFirestore) : TreinosDataSource {
 
     // CRITICAL: Always initialize using the named database resource R.string.firestore_database_id
     constructor(context: Context) : this(
@@ -46,7 +46,7 @@ class TreinosRepository(private val db: FirebaseFirestore) {
 
     // --- STUDENT PROFILES ---
 
-    fun observeProfiles(): Flow<List<StudentProfile>> = flow {
+    override fun observeProfiles(): Flow<List<StudentProfile>> = flow {
         val uid = requireUserId()
         val path = "users/$uid/profiles"
         emitAll(
@@ -88,7 +88,7 @@ class TreinosRepository(private val db: FirebaseFirestore) {
         )
     }
 
-    suspend fun saveProfile(profile: StudentProfile): Result<String> {
+    override suspend fun saveProfile(profile: StudentProfile): Result<String> {
         var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/profiles"
         return try {
             val uid = requireUserId()
@@ -159,7 +159,7 @@ class TreinosRepository(private val db: FirebaseFirestore) {
         }
     }
 
-    suspend fun deleteProfile(profileId: String): Result<Unit> {
+    override suspend fun deleteProfile(profileId: String): Result<Unit> {
         var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/profiles/$profileId"
         return try {
             val uid = requireUserId()
@@ -178,7 +178,7 @@ class TreinosRepository(private val db: FirebaseFirestore) {
 
     // --- CONDOMINIUM GYM EQUIPMENT CONFIG ---
 
-    fun observeGymEquipment(): Flow<GymEquipmentConfig> = flow {
+    override fun observeGymEquipment(): Flow<GymEquipmentConfig> = flow {
         val uid = requireUserId()
         val path = "users/$uid/gymEquipment/condo_gym"
         emitAll(
@@ -222,7 +222,7 @@ class TreinosRepository(private val db: FirebaseFirestore) {
         )
     }
 
-    suspend fun saveGymEquipment(config: GymEquipmentConfig): Result<Unit> {
+    override suspend fun saveGymEquipment(config: GymEquipmentConfig): Result<Unit> {
         var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/gymEquipment/condo_gym"
         return try {
             val uid = requireUserId()
@@ -271,7 +271,7 @@ class TreinosRepository(private val db: FirebaseFirestore) {
 
     // --- WORKOUT PLANS ---
 
-    fun observeWorkouts(): Flow<List<WorkoutPlan>> = flow {
+    override fun observeWorkouts(): Flow<List<WorkoutPlan>> = flow {
         val uid = requireUserId()
         val path = "users/$uid/workouts"
         emitAll(
@@ -317,7 +317,7 @@ class TreinosRepository(private val db: FirebaseFirestore) {
         )
     }
 
-    suspend fun saveNewWorkoutPlan(plan: WorkoutPlan): Result<String> {
+    override suspend fun saveNewWorkoutPlan(plan: WorkoutPlan): Result<String> {
         var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/workouts"
         return try {
             val uid = requireUserId()
@@ -360,7 +360,7 @@ class TreinosRepository(private val db: FirebaseFirestore) {
         }
     }
 
-    suspend fun updateWorkoutExercises(
+    override suspend fun updateWorkoutExercises(
         workoutId: String,
         exercises: List<ExerciseInstruction>,
         safetySummary: String
@@ -388,7 +388,7 @@ class TreinosRepository(private val db: FirebaseFirestore) {
         }
     }
 
-    suspend fun deleteWorkoutPlan(workoutId: String): Result<Unit> {
+    override suspend fun deleteWorkoutPlan(workoutId: String): Result<Unit> {
         var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/workouts/$workoutId"
         return try {
             val uid = requireUserId()
@@ -406,7 +406,7 @@ class TreinosRepository(private val db: FirebaseFirestore) {
 
     // --- WORKOUT SESSIONS / HISTORY ---
 
-    fun observeSessions(): Flow<List<WorkoutSessionLog>> = flow {
+    override fun observeSessions(): Flow<List<WorkoutSessionLog>> = flow {
         val uid = requireUserId()
         val path = "users/$uid/sessions"
         emitAll(
@@ -450,7 +450,7 @@ class TreinosRepository(private val db: FirebaseFirestore) {
         )
     }
 
-    suspend fun logCompletedSession(session: WorkoutSessionLog): Result<String> {
+    override suspend fun logCompletedSession(session: WorkoutSessionLog): Result<String> {
         var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/sessions"
         return try {
             val uid = requireUserId()

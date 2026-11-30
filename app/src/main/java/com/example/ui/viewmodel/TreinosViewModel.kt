@@ -1,26 +1,39 @@
 package com.example.ui.viewmodel
 
 import android.content.Context
-import android.graphics.Bitmap
+import android.os.SystemClock
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import com.example.data.GeminiTutorService
+import com.example.data.AiSettings
+import com.example.data.AiSettingsStore
+import com.example.data.AiTutorService
+import com.example.data.ExerciseMediaStore
+import com.example.data.LocalTreinosRepository
+import com.example.data.SetProgress
+import com.example.data.TreinosDataSource
 import com.example.data.TreinosRepository
+import com.example.data.WorkoutDraft
+import com.example.data.WorkoutDraftStore
 import com.example.domain.AbdominalComfortStatus
-import com.example.domain.CustomEquipmentItem
 import com.example.domain.ExerciseInstruction
+import com.example.domain.ExerciseLibrary
 import com.example.domain.ExerciseLogEntry
+import com.example.domain.GeneratorInput
 import com.example.domain.GymEquipmentConfig
+import com.example.domain.LibraryExercise
 import com.example.domain.StudentProfile
+import com.example.domain.WorkoutFocus
+import com.example.domain.WorkoutGenerator
 import com.example.domain.WorkoutIntensity
 import com.example.domain.WorkoutPlan
 import com.example.domain.WorkoutSessionLog
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,6 +46,11 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.math.ceil
 
 private const val TAG = "TreinosViewModel"
 
@@ -55,27 +73,13 @@ sealed interface CustomEquipAnalyzeUiState {
     data class Error(val message: String) : CustomEquipAnalyzeUiState
 }
 
-sealed interface ImageGenUiState {
-    data object Idle : ImageGenUiState
-    data object Loading : ImageGenUiState
-    data class Success(val bitmap: Bitmap) : ImageGenUiState
-    data class Error(val message: String) : ImageGenUiState
-}
-
 sealed interface CoachStreamUiState {
     data object Idle : CoachStreamUiState
-    data object Loading : CoachStreamUiState
-    data class Streaming(val text: String) : CoachStreamUiState
-    data class Success(val text: String) : CoachStreamUiState
-    data class Error(val message: String) : CoachStreamUiState
+    data class Loading(val question: String) : CoachStreamUiState
+    data class Streaming(val question: String, val text: String) : CoachStreamUiState
+    data class Success(val question: String, val text: String) : CoachStreamUiState
+    data class Error(val question: String, val message: String) : CoachStreamUiState
 }
-
-data class SetProgress(
-    val setNumber: Int,
-    val completed: Boolean = false,
-    val loadKg: Double = 5.0,
-    val repsDone: Int = 12
-)
 
 data class RestTimerState(
     val active: Boolean = false,
@@ -85,48 +89,51 @@ data class RestTimerState(
     val exerciseName: String = ""
 )
 
+data class MediaLibraryState(
+    val storedFiles: Int = 0,
+    val storedBytes: Long = 0L,
+    val downloading: Boolean = false,
+    val done: Int = 0,
+    val total: Int = 0
+)
+
 class TreinosViewModel(
-    private val repository: TreinosRepository,
-    private val aiService: GeminiTutorService
+    private val repository: TreinosDataSource,
+    private val aiSettingsStore: AiSettingsStore,
+    private val draftStore: WorkoutDraftStore,
+    private val appContext: Context,
+    val isLocalMode: Boolean
 ) : ViewModel() {
+
+    private val _aiSettings = MutableStateFlow(aiSettingsStore.load())
+    val aiSettings: StateFlow<AiSettings> = _aiSettings.asStateFlow()
+    private val aiService = AiTutorService { _aiSettings.value }
 
     val profilesState: StateFlow<DataUiState<List<StudentProfile>>> =
         repository.observeProfiles()
             .map<List<StudentProfile>, DataUiState<List<StudentProfile>>> { DataUiState.Success(it) }
-            .catch { error ->
-                val root = unwrapFirestoreOrRethrow(error)
-                emit(DataUiState.Error(root.message ?: "Falha ao carregar perfis."))
-            }
+            .catch { error -> emit(DataUiState.Error(readable(error, "Não foi possível carregar os perfis."))) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), DataUiState.Loading)
 
     val gymEquipmentState: StateFlow<DataUiState<GymEquipmentConfig>> =
         repository.observeGymEquipment()
             .map<GymEquipmentConfig, DataUiState<GymEquipmentConfig>> { DataUiState.Success(it) }
-            .catch { error ->
-                val root = unwrapFirestoreOrRethrow(error)
-                emit(DataUiState.Error(root.message ?: "Falha ao carregar equipamentos."))
-            }
+            .catch { error -> emit(DataUiState.Error(readable(error, "Não foi possível carregar a academia."))) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), DataUiState.Loading)
 
     val workoutsState: StateFlow<DataUiState<List<WorkoutPlan>>> =
         repository.observeWorkouts()
             .map<List<WorkoutPlan>, DataUiState<List<WorkoutPlan>>> { DataUiState.Success(it) }
-            .catch { error ->
-                val root = unwrapFirestoreOrRethrow(error)
-                emit(DataUiState.Error(root.message ?: "Falha ao carregar treinos salvos."))
-            }
+            .catch { error -> emit(DataUiState.Error(readable(error, "Não foi possível carregar os treinos."))) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), DataUiState.Loading)
 
     val sessionsState: StateFlow<DataUiState<List<WorkoutSessionLog>>> =
         repository.observeSessions()
             .map<List<WorkoutSessionLog>, DataUiState<List<WorkoutSessionLog>>> { DataUiState.Success(it) }
-            .catch { error ->
-                val root = unwrapFirestoreOrRethrow(error)
-                emit(DataUiState.Error(root.message ?: "Falha ao carregar histórico."))
-            }
+            .catch { error -> emit(DataUiState.Error(readable(error, "Não foi possível carregar o histórico."))) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), DataUiState.Loading)
 
-    private val _selectedProfileId = MutableStateFlow<String?>(null)
+    private val _selectedProfileId = MutableStateFlow(draftStore.lastProfileId)
     val activeProfile: StateFlow<StudentProfile?> = combine(
         profilesState,
         _selectedProfileId
@@ -138,12 +145,6 @@ class TreinosViewModel(
     private val _generationState = MutableStateFlow<GenerationUiState>(GenerationUiState.Idle)
     val generationState: StateFlow<GenerationUiState> = _generationState.asStateFlow()
 
-    private val _swapState = MutableStateFlow<GenerationUiState>(GenerationUiState.Idle)
-    val swapState: StateFlow<GenerationUiState> = _swapState.asStateFlow()
-
-    private val _imageGenMap = MutableStateFlow<Map<String, ImageGenUiState>>(emptyMap())
-    val imageGenMap: StateFlow<Map<String, ImageGenUiState>> = _imageGenMap.asStateFlow()
-
     private val _customEquipAnalyzeState = MutableStateFlow<CustomEquipAnalyzeUiState>(CustomEquipAnalyzeUiState.Idle)
     val customEquipAnalyzeState: StateFlow<CustomEquipAnalyzeUiState> = _customEquipAnalyzeState.asStateFlow()
 
@@ -152,23 +153,34 @@ class TreinosViewModel(
 
     private val _coachState = MutableStateFlow<CoachStreamUiState>(CoachStreamUiState.Idle)
     val coachState: StateFlow<CoachStreamUiState> = _coachState.asStateFlow()
+    private var coachJob: Job? = null
 
     private val _bannerMessage = MutableStateFlow<String?>(null)
     val bannerMessage: StateFlow<String?> = _bannerMessage.asStateFlow()
 
-    // Active workout execution set logs: key = "$workoutId:$exerciseId"
-    private val _setProgressMap = MutableStateFlow<Map<String, List<SetProgress>>>(emptyMap())
+    private val initialDraft = draftStore.load()
+    private val _setProgressMap = MutableStateFlow(initialDraft.sets)
     val setProgressMap: StateFlow<Map<String, List<SetProgress>>> = _setProgressMap.asStateFlow()
+    private val _workoutStartEpochMs = MutableStateFlow(initialDraft.startedAt)
 
-    private val _workoutStartEpochMs = MutableStateFlow<Map<String, Long>>(emptyMap())
-
-    // Rest timer state
     private val _restTimer = MutableStateFlow(RestTimerState())
     val restTimer: StateFlow<RestTimerState> = _restTimer.asStateFlow()
     private var timerJob: Job? = null
+    private var timerEndsAtMs = 0L
+    private var pausedRemainingMs = 0L
+
+    private val _mediaState = MutableStateFlow(MediaLibraryState())
+    val mediaState: StateFlow<MediaLibraryState> = _mediaState.asStateFlow()
+
+    init {
+        refreshMediaState()
+    }
+
+    // --- Perfil, avisos e IA ---
 
     fun selectProfile(profileId: String) {
         _selectedProfileId.value = profileId
+        draftStore.lastProfileId = profileId
     }
 
     fun clearBannerMessage() {
@@ -179,11 +191,8 @@ class TreinosViewModel(
         _generationState.value = GenerationUiState.Idle
     }
 
-    fun resetSwapState() {
-        _swapState.value = GenerationUiState.Idle
-    }
-
     fun resetCoachState() {
+        coachJob?.cancel()
         _coachState.value = CoachStreamUiState.Idle
     }
 
@@ -191,16 +200,21 @@ class TreinosViewModel(
         _customEquipAnalyzeState.value = CustomEquipAnalyzeUiState.Idle
     }
 
+    fun updateAiSettings(settings: AiSettings) {
+        aiSettingsStore.save(settings)
+        _aiSettings.value = aiSettingsStore.load()
+        _bannerMessage.value = "Preferências da inteligência artificial salvas."
+    }
+
     fun saveProfile(profile: StudentProfile, onSuccess: (String) -> Unit = {}) {
         viewModelScope.launch {
-            val result = repository.saveProfile(profile)
-            result.onSuccess { id ->
-                _selectedProfileId.value = id
-                _bannerMessage.value = "Perfil de ${profile.name} salvo na nuvem."
-                onSuccess(id)
-            }.onFailure { err ->
-                _bannerMessage.value = err.localizedMessage ?: "Erro ao salvar perfil."
-            }
+            repository.saveProfile(profile)
+                .onSuccess { id ->
+                    selectProfile(id)
+                    _bannerMessage.value = "Perfil de ${profile.name.trim()} salvo."
+                    onSuccess(id)
+                }
+                .onFailure { err -> _bannerMessage.value = readable(err, "Não foi possível salvar o perfil.") }
         }
     }
 
@@ -208,28 +222,20 @@ class TreinosViewModel(
         viewModelScope.launch {
             repository.deleteProfile(profileId)
                 .onSuccess {
-                    if (_selectedProfileId.value == profileId) {
-                        _selectedProfileId.value = null
-                    }
+                    if (_selectedProfileId.value == profileId) _selectedProfileId.value = null
                     _bannerMessage.value = "Perfil removido."
                 }
-                .onFailure { err ->
-                    _bannerMessage.value = err.localizedMessage ?: "Erro ao remover perfil."
-                }
+                .onFailure { err -> _bannerMessage.value = readable(err, "Não foi possível remover o perfil.") }
         }
     }
+
+    // --- Academia ---
 
     fun saveGymEquipment(config: GymEquipmentConfig, silent: Boolean = false) {
         viewModelScope.launch {
             repository.saveGymEquipment(config)
-                .onSuccess {
-                    if (!silent) {
-                        _bannerMessage.value = "Equipamentos da academia sincronizados."
-                    }
-                }
-                .onFailure { err ->
-                    _bannerMessage.value = err.localizedMessage ?: "Erro ao salvar equipamentos."
-                }
+                .onSuccess { if (!silent) _bannerMessage.value = "Academia atualizada." }
+                .onFailure { err -> _bannerMessage.value = readable(err, "Não foi possível salvar a academia.") }
         }
     }
 
@@ -239,253 +245,323 @@ class TreinosViewModel(
             _customEquipAnalyzeState.value = CustomEquipAnalyzeUiState.Loading
             try {
                 val analyzed = aiService.analyzeCustomEquipment(queryName)
-                val updated = current.copy(
-                    customEquipment = (current.customEquipment + analyzed).take(15)
-                )
+                val updated = current.copy(customEquipment = (current.customEquipment + analyzed).take(15))
                 repository.saveGymEquipment(updated)
                     .onSuccess {
                         _customEquipAnalyzeState.value = CustomEquipAnalyzeUiState.Idle
-                        _bannerMessage.value = "${analyzed.name} pesquisado pela IA e adicionado à sua academia!"
+                        _bannerMessage.value = "${analyzed.name} adicionado à sua academia."
                         onAdded()
                     }
                     .onFailure { err ->
-                        _customEquipAnalyzeState.value = CustomEquipAnalyzeUiState.Error(
-                            err.localizedMessage ?: "Equipamento analisado, mas falhou ao salvar na nuvem."
-                        )
+                        _customEquipAnalyzeState.value =
+                            CustomEquipAnalyzeUiState.Error(readable(err, "A ficha foi criada, mas não deu para salvar."))
                     }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.e(TAG, "Failed to analyze custom equipment", e)
-                _customEquipAnalyzeState.value = CustomEquipAnalyzeUiState.Error(
-                    e.localizedMessage ?: "Não foi possível pesquisar este aparelho com a IA."
-                )
+                Log.e(TAG, "Falha ao pesquisar aparelho", e)
+                _customEquipAnalyzeState.value =
+                    CustomEquipAnalyzeUiState.Error(e.localizedMessage ?: "Não foi possível pesquisar este aparelho.")
             }
         }
     }
 
     fun removeCustomEquipment(equipmentId: String) {
         val current = (gymEquipmentState.value as? DataUiState.Success)?.data ?: return
-        val updated = current.copy(
-            customEquipment = current.customEquipment.filterNot { it.id == equipmentId }
-        )
-        saveGymEquipment(updated, silent = false)
+        saveGymEquipment(current.copy(customEquipment = current.customEquipment.filterNot { it.id == equipmentId }))
+    }
+
+    // --- Treinos: montagem instantânea, troca e exclusão ---
+
+    private fun currentEquipment(): GymEquipmentConfig =
+        (gymEquipmentState.value as? DataUiState.Success)?.data ?: GymEquipmentConfig()
+
+    /** Última carga usada por exercício neste perfil, a partir do histórico. */
+    fun lastLoadsFor(profileId: String): Map<String, Double> {
+        val sessions = (sessionsState.value as? DataUiState.Success)?.data.orEmpty()
+        val result = HashMap<String, Double>()
+        // As sessões chegam da mais recente para a mais antiga: a primeira ocorrência vence.
+        sessions.filter { it.profileId == profileId }.forEach { session ->
+            session.exerciseLogs.forEach { log ->
+                if (log.maxLoadKg > 0.0) {
+                    val key = log.libraryId.ifBlank { log.exerciseName }
+                    if (key.isNotBlank() && key !in result) result[key] = log.maxLoadKg
+                }
+            }
+        }
+        return result
     }
 
     fun generateWorkout(
         profile: StudentProfile,
-        focus: String,
+        focus: WorkoutFocus,
         durationMinutes: Int,
         intensity: WorkoutIntensity
     ) {
-        val equipment = (gymEquipmentState.value as? DataUiState.Success)?.data ?: GymEquipmentConfig()
+        val equipment = currentEquipment()
+        val previous = (workoutsState.value as? DataUiState.Success)?.data.orEmpty()
+            .firstOrNull { it.profileId == profile.id }
+        val recentIds = previous?.exercises?.map { it.libraryId }?.filter { it.isNotBlank() }?.toSet().orEmpty()
+        val lastLoads = lastLoadsFor(profile.id)
         viewModelScope.launch {
-            val statusMsg = if (profile.postpartumFilterEnabled) {
-                "Aplicando Escudo Anti-Diástase (${profile.monthsPostpartum} meses pós-parto) e montando exercícios seguros..."
-            } else {
-                "Calibrando treino $focus para ${profile.name} com os equipamentos da sua academia..."
-            }
-            _generationState.value = GenerationUiState.Loading(statusMsg)
+            _generationState.value = GenerationUiState.Loading("Montando o treino")
             try {
-                val plan = aiService.generateWorkoutPlan(
-                    profile = profile,
-                    equipment = equipment,
-                    focus = focus,
-                    durationMinutes = durationMinutes,
-                    intensity = intensity
-                )
-                val saveResult = repository.saveNewWorkoutPlan(plan)
-                saveResult.onSuccess { workoutId ->
-                    val savedPlan = plan.copy(id = workoutId)
-                    _pendingCreatedWorkouts.update { it + (workoutId to savedPlan) }
-                    _generationState.value = GenerationUiState.Success(workoutId)
-                }.onFailure { err ->
-                    _generationState.value = GenerationUiState.Error(
-                        "Treino gerado, mas falhou ao salvar na nuvem: ${err.localizedMessage ?: err.javaClass.simpleName}"
+                val plan = withContext(Dispatchers.Default) {
+                    WorkoutGenerator.generate(
+                        library = ExerciseLibrary.all(appContext),
+                        input = GeneratorInput(
+                            profile = profile,
+                            equipment = equipment,
+                            focus = focus,
+                            durationMinutes = durationMinutes,
+                            intensity = intensity,
+                            recentLibraryIds = recentIds,
+                            lastLoads = lastLoads,
+                            dateLabel = SimpleDateFormat("d MMM", Locale("pt", "BR")).format(Date())
+                        )
                     )
                 }
+                repository.saveNewWorkoutPlan(plan)
+                    .onSuccess { workoutId ->
+                        val saved = plan.copy(id = workoutId)
+                        _pendingCreatedWorkouts.update { it + (workoutId to saved) }
+                        _generationState.value = GenerationUiState.Success(workoutId)
+                        prefetchMedia(saved)
+                    }
+                    .onFailure { err ->
+                        _generationState.value =
+                            GenerationUiState.Error(readable(err, "O treino foi montado, mas não deu para salvar."))
+                    }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.e(TAG, "Failed to generate workout", e)
-                _generationState.value = GenerationUiState.Error(
-                    e.localizedMessage ?: "Não foi possível gerar o treino agora. Tente novamente."
-                )
+                Log.e(TAG, "Falha ao montar treino", e)
+                _generationState.value =
+                    GenerationUiState.Error(e.localizedMessage ?: "Não foi possível montar o treino agora.")
             }
         }
     }
 
-    fun swapExerciseInWorkout(
+    fun alternativesFor(workout: WorkoutPlan, exerciseIndex: Int, profile: StudentProfile): List<LibraryExercise> {
+        val current = workout.exercises.getOrNull(exerciseIndex) ?: return emptyList()
+        val used = workout.exercises.map { it.libraryId }.filter { it.isNotBlank() }.toSet()
+        return WorkoutGenerator.alternatives(
+            library = ExerciseLibrary.all(appContext),
+            current = current,
+            usedLibraryIds = used,
+            profile = profile,
+            equipment = currentEquipment()
+        )
+    }
+
+    fun replaceExercise(
         workout: WorkoutPlan,
         profile: StudentProfile,
         exerciseIndex: Int,
-        reason: String,
-        onSwapped: () -> Unit = {}
+        candidate: LibraryExercise,
+        onDone: () -> Unit = {}
     ) {
-        val target = workout.exercises.getOrNull(exerciseIndex) ?: return
-        val equipment = (gymEquipmentState.value as? DataUiState.Success)?.data ?: GymEquipmentConfig()
+        val current = workout.exercises.getOrNull(exerciseIndex) ?: return
+        val replacement = WorkoutGenerator.replacement(
+            candidate = candidate,
+            current = current,
+            profile = profile,
+            equipment = currentEquipment(),
+            intensity = workout.intensityEnum,
+            lastLoads = lastLoadsFor(profile.id)
+        )
+        val updatedList = workout.exercises.toMutableList().apply { set(exerciseIndex, replacement) }
         viewModelScope.launch {
-            _swapState.value = GenerationUiState.Loading("Buscando substituição segura na academia...")
-            try {
-                val replacement = aiService.swapExercise(
-                    profile = profile,
-                    equipment = equipment,
-                    currentExercise = target,
-                    reason = reason
-                )
-                val updatedList = workout.exercises.toMutableList().apply {
-                    set(exerciseIndex, replacement)
+            repository.updateWorkoutExercises(workout.id, updatedList, workout.safetySummary)
+                .onSuccess {
+                    val key = "${workout.id}:${current.exerciseId}"
+                    _setProgressMap.update { it - key }
+                    _pendingCreatedWorkouts.update { pending ->
+                        if (workout.id in pending) pending + (workout.id to workout.copy(exercises = updatedList)) else pending
+                    }
+                    persistDraft()
+                    _bannerMessage.value = "Trocado por ${replacement.name}."
+                    prefetchMedia(workout.copy(exercises = updatedList))
+                    onDone()
                 }
-                val saveRes = repository.updateWorkoutExercises(
-                    workoutId = workout.id,
-                    exercises = updatedList,
-                    safetySummary = workout.safetySummary
-                )
-                saveRes.onSuccess {
-                    // Clear stale cached AI illustration for replaced exercise
-                    _imageGenMap.update { it - target.exerciseId - replacement.exerciseId }
-                    _swapState.value = GenerationUiState.Success(workout.id)
-                    _bannerMessage.value = "Exercício substituído por ${replacement.name}."
-                    onSwapped()
-                }.onFailure { err ->
-                    _swapState.value = GenerationUiState.Error(
-                        err.localizedMessage ?: "Falha ao atualizar treino na nuvem."
-                    )
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.e(TAG, "Failed to swap exercise", e)
-                _swapState.value = GenerationUiState.Error(
-                    e.localizedMessage ?: "Erro ao substituir exercício."
-                )
-            }
+                .onFailure { err -> _bannerMessage.value = readable(err, "Não foi possível trocar o exercício.") }
         }
     }
 
     fun deleteWorkout(workoutId: String) {
         viewModelScope.launch {
             _pendingCreatedWorkouts.update { it - workoutId }
+            clearDraftFor(workoutId)
             repository.deleteWorkoutPlan(workoutId)
                 .onSuccess { _bannerMessage.value = "Treino excluído." }
-                .onFailure { _bannerMessage.value = it.localizedMessage ?: "Erro ao excluir treino." }
+                .onFailure { err -> _bannerMessage.value = readable(err, "Não foi possível excluir o treino.") }
         }
     }
 
-    fun generateAnatomicalPlate(workout: WorkoutPlan, exercise: ExerciseInstruction) {
-        val key = "${workout.id}:${exercise.exerciseId}"
+    // --- Vídeos dos exercícios ---
+
+    fun prefetchMedia(workout: WorkoutPlan) {
         viewModelScope.launch {
-            _imageGenMap.update { it + (key to ImageGenUiState.Loading) }
-            try {
-                val bitmap = aiService.generateAnatomicalIllustration(
-                    exercise = exercise,
-                    sex = workout.sexEnum,
-                    postpartumMode = workout.postpartumSafeApplied
-                )
-                _imageGenMap.update { it + (key to ImageGenUiState.Success(bitmap)) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.e(TAG, "Anatomical plate generation failed", e)
-                _imageGenMap.update {
-                    it + (key to ImageGenUiState.Error(
-                        e.localizedMessage ?: "Falha ao gerar ilustração anatômica via IA."
-                    ))
+            val items = workout.exercises.mapNotNull { ExerciseLibrary.resolve(appContext, it) }
+            runCatching { ExerciseMediaStore.prefetch(appContext, items) }
+            refreshMediaState()
+        }
+    }
+
+    fun downloadAllMedia() {
+        if (_mediaState.value.downloading) return
+        viewModelScope.launch {
+            val selected = WorkoutGenerator.selectedEquipment(currentEquipment())
+            val items = ExerciseLibrary.all(appContext).filter { it.isAvailableWith(selected) }
+            _mediaState.update { it.copy(downloading = true, done = 0, total = items.size) }
+            runCatching {
+                ExerciseMediaStore.prefetch(appContext, items) { done, total ->
+                    _mediaState.update { it.copy(done = done, total = total) }
                 }
             }
+            refreshMediaState()
+            _bannerMessage.value = "Vídeos dos seus aparelhos guardados no celular."
         }
     }
 
-    fun askBiomechanicsCoach(profile: StudentProfile, exercise: ExerciseInstruction, question: String) {
-        if (question.isBlank()) return
+    fun clearMedia() {
         viewModelScope.launch {
-            _coachState.value = CoachStreamUiState.Loading
+            withContext(Dispatchers.IO) { ExerciseMediaStore.clear(appContext) }
+            refreshMediaState()
+            _bannerMessage.value = "Vídeos apagados deste celular."
+        }
+    }
+
+    private fun refreshMediaState() {
+        viewModelScope.launch {
+            val (files, bytes) = withContext(Dispatchers.IO) {
+                ExerciseMediaStore.storedCount(appContext) to ExerciseMediaStore.storedBytes(appContext)
+            }
+            _mediaState.value = MediaLibraryState(storedFiles = files, storedBytes = bytes)
+        }
+    }
+
+    // --- Tutor ---
+
+    fun askCoach(profile: StudentProfile, exercise: ExerciseInstruction, question: String) {
+        val clean = question.trim()
+        if (clean.isEmpty()) return
+        coachJob?.cancel()
+        coachJob = viewModelScope.launch {
+            _coachState.value = CoachStreamUiState.Loading(clean)
             var finalText = ""
             try {
-                aiService.askBiomechanicsCoachStream(profile, exercise, question).collect { partial ->
+                aiService.askCoachStream(profile, exercise, clean).collect { partial ->
                     finalText = partial
-                    _coachState.value = CoachStreamUiState.Streaming(partial)
+                    _coachState.value = CoachStreamUiState.Streaming(clean, partial)
                 }
-                if (finalText.isNotBlank()) {
-                    _coachState.value = CoachStreamUiState.Success(finalText)
+                _coachState.value = if (finalText.isNotBlank()) {
+                    CoachStreamUiState.Success(clean, finalText)
                 } else {
-                    _coachState.value = CoachStreamUiState.Error("O tutor não retornou texto.")
+                    CoachStreamUiState.Error(clean, "O tutor não respondeu. Tente de novo.")
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.e(TAG, "Coach stream error", e)
+                Log.e(TAG, "Falha no tutor", e)
                 _coachState.value = CoachStreamUiState.Error(
-                    e.localizedMessage ?: "Erro ao consultar o tutor biomecânico."
+                    clean,
+                    e.localizedMessage ?: "Não foi possível falar com o tutor agora."
                 )
             }
         }
     }
 
-    // --- SET LOGGING & REST TIMER ---
+    // --- Séries, cargas e descanso ---
 
-    fun getOrInitSets(workoutId: String, exercise: ExerciseInstruction): List<SetProgress> {
-        val key = "$workoutId:${exercise.exerciseId}"
-        val existing = _setProgressMap.value[key]
-        if (existing != null && existing.size == exercise.sets) return existing
-
-        val defaultLoad = Regex("""(\d+(?:[.,]\d+)?)""")
+    private fun defaultLoadFor(profileId: String, exercise: ExerciseInstruction): Double {
+        if (!exercise.usesLoad) return 0.0
+        val history = lastLoadsFor(profileId)
+        history[exercise.libraryId.ifBlank { exercise.name }]?.let { return it }
+        return Regex("""(\d+(?:[.,]\d+)?)""")
             .find(exercise.suggestedLoad)
             ?.groupValues?.getOrNull(1)
             ?.replace(",", ".")
-            ?.toDoubleOrNull() ?: 5.0
-        val defaultReps = Regex("""(\d+)""")
-            .find(exercise.reps)
-            ?.groupValues?.getOrNull(1)
-            ?.toIntOrNull() ?: 12
+            ?.toDoubleOrNull() ?: 0.0
+    }
 
-        val initial = (1..exercise.sets.coerceAtLeast(1)).map { setNum ->
-            SetProgress(setNumber = setNum, completed = false, loadKg = defaultLoad, repsDone = defaultReps)
+    fun getOrInitSets(workout: WorkoutPlan, exercise: ExerciseInstruction): List<SetProgress> {
+        val key = "${workout.id}:${exercise.exerciseId}"
+        val existing = _setProgressMap.value[key]
+        if (existing != null && existing.size == exercise.sets) return existing
+
+        val load = defaultLoadFor(workout.profileId, exercise)
+        val reps = when {
+            exercise.isTimed -> exercise.timedSeconds
+            else -> Regex("""\d+""").findAll(exercise.reps).mapNotNull { it.value.toIntOrNull() }.lastOrNull() ?: 12
+        }
+        val initial = (1..exercise.sets.coerceAtLeast(1)).map { number ->
+            existing?.getOrNull(number - 1) ?: SetProgress(setNumber = number, loadKg = load, repsDone = reps)
         }
         _setProgressMap.update { it + (key to initial) }
-        _workoutStartEpochMs.update { map ->
-            if (workoutId in map) map else map + (workoutId to System.currentTimeMillis())
-        }
         return initial
     }
 
-    fun toggleSetCompleted(
-        workoutId: String,
-        exercise: ExerciseInstruction,
-        setIndex: Int
-    ) {
-        val key = "$workoutId:${exercise.exerciseId}"
-        val current = getOrInitSets(workoutId, exercise).toMutableList()
+    private fun markStarted(workoutId: String) {
+        _workoutStartEpochMs.update { map ->
+            if (workoutId in map) map else map + (workoutId to System.currentTimeMillis())
+        }
+    }
+
+    fun toggleSetCompleted(workout: WorkoutPlan, exercise: ExerciseInstruction, setIndex: Int) {
+        val key = "${workout.id}:${exercise.exerciseId}"
+        val current = getOrInitSets(workout, exercise).toMutableList()
         if (setIndex !in current.indices) return
-        val toggled = !current[setIndex].completed
-        current[setIndex] = current[setIndex].copy(completed = toggled)
+        val nowDone = !current[setIndex].completed
+        current[setIndex] = current[setIndex].copy(completed = nowDone)
+        // A carga e as repetições da série feita viram o ponto de partida das seguintes.
+        if (nowDone) {
+            for (i in setIndex + 1 until current.size) {
+                if (!current[i].completed) {
+                    current[i] = current[i].copy(loadKg = current[setIndex].loadKg, repsDone = current[setIndex].repsDone)
+                }
+            }
+        }
         _setProgressMap.update { it + (key to current) }
-        if (toggled) {
+        markStarted(workout.id)
+        persistDraft()
+        if (nowDone) {
             startRestTimer(exercise.restSeconds, exercise.name)
         }
     }
 
-    fun updateSetLoad(workoutId: String, exercise: ExerciseInstruction, setIndex: Int, deltaKg: Double) {
-        val key = "$workoutId:${exercise.exerciseId}"
-        val current = getOrInitSets(workoutId, exercise).toMutableList()
+    fun updateSetLoad(workout: WorkoutPlan, exercise: ExerciseInstruction, setIndex: Int, deltaKg: Double) {
+        val key = "${workout.id}:${exercise.exerciseId}"
+        val current = getOrInitSets(workout, exercise).toMutableList()
         if (setIndex !in current.indices) return
-        val newLoad = (current[setIndex].loadKg + deltaKg).coerceIn(0.0, 200.0)
-        current[setIndex] = current[setIndex].copy(loadKg = newLoad)
+        current[setIndex] = current[setIndex].copy(loadKg = (current[setIndex].loadKg + deltaKg).coerceIn(0.0, 400.0))
         _setProgressMap.update { it + (key to current) }
+        persistDraft()
     }
 
-    fun updateSetReps(workoutId: String, exercise: ExerciseInstruction, setIndex: Int, deltaReps: Int) {
-        val key = "$workoutId:${exercise.exerciseId}"
-        val current = getOrInitSets(workoutId, exercise).toMutableList()
+    fun updateSetReps(workout: WorkoutPlan, exercise: ExerciseInstruction, setIndex: Int, delta: Int) {
+        val key = "${workout.id}:${exercise.exerciseId}"
+        val current = getOrInitSets(workout, exercise).toMutableList()
         if (setIndex !in current.indices) return
-        val newReps = (current[setIndex].repsDone + deltaReps).coerceIn(1, 100)
-        current[setIndex] = current[setIndex].copy(repsDone = newReps)
+        val limit = if (exercise.isTimed) 3600 else 100
+        current[setIndex] = current[setIndex].copy(repsDone = (current[setIndex].repsDone + delta).coerceIn(1, limit))
         _setProgressMap.update { it + (key to current) }
+        persistDraft()
+    }
+
+    private fun persistDraft() {
+        draftStore.save(WorkoutDraft(_setProgressMap.value, _workoutStartEpochMs.value))
+    }
+
+    private fun clearDraftFor(workoutId: String) {
+        _setProgressMap.update { map -> map.filterKeys { !it.startsWith("$workoutId:") } }
+        _workoutStartEpochMs.update { it - workoutId }
+        persistDraft()
     }
 
     fun startRestTimer(seconds: Int, exerciseName: String) {
-        timerJob?.cancel()
-        val total = seconds.coerceIn(10, 300)
+        val total = seconds.coerceIn(5, 600)
+        timerEndsAtMs = SystemClock.elapsedRealtime() + total * 1000L
         _restTimer.value = RestTimerState(
             active = true,
             running = true,
@@ -498,27 +574,35 @@ class TreinosViewModel(
 
     fun togglePauseRestTimer() {
         val state = _restTimer.value
-        if (!state.active) return
+        if (!state.active || state.remainingSeconds <= 0) return
         if (state.running) {
             timerJob?.cancel()
+            pausedRemainingMs = (timerEndsAtMs - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
             _restTimer.update { it.copy(running = false) }
         } else {
+            timerEndsAtMs = SystemClock.elapsedRealtime() + pausedRemainingMs
             _restTimer.update { it.copy(running = true) }
             runTimerLoop()
         }
     }
 
     fun addRestSeconds(extra: Int) {
-        _restTimer.update { state ->
-            if (!state.active) state
-            else {
-                val next = (state.remainingSeconds + extra).coerceIn(0, 600)
-                state.copy(
-                    remainingSeconds = next,
-                    totalSeconds = maxOf(state.totalSeconds, next)
-                )
-            }
+        val state = _restTimer.value
+        if (!state.active) return
+        val extraMs = extra * 1000L
+        if (state.remainingSeconds <= 0) {
+            // Já tinha zerado: recomeça só com o tempo extra.
+            timerEndsAtMs = SystemClock.elapsedRealtime() + extraMs
+            _restTimer.value = state.copy(running = true, remainingSeconds = extra, totalSeconds = extra)
+            runTimerLoop()
+            return
         }
+        if (state.running) timerEndsAtMs += extraMs else pausedRemainingMs += extraMs
+        val remaining = (state.remainingSeconds + extra).coerceAtMost(900)
+        _restTimer.value = state.copy(
+            remainingSeconds = remaining,
+            totalSeconds = maxOf(state.totalSeconds, remaining)
+        )
     }
 
     fun dismissRestTimer() {
@@ -529,12 +613,22 @@ class TreinosViewModel(
     private fun runTimerLoop() {
         timerJob?.cancel()
         timerJob = viewModelScope.launch {
-            while (_restTimer.value.active && _restTimer.value.running && _restTimer.value.remainingSeconds > 0) {
-                delay(1000L)
-                _restTimer.update { state ->
-                    val next = (state.remainingSeconds - 1).coerceAtLeast(0)
-                    state.copy(remainingSeconds = next, running = next > 0)
+            while (true) {
+                val state = _restTimer.value
+                if (!state.active || !state.running) break
+                val remainingMs = timerEndsAtMs - SystemClock.elapsedRealtime()
+                val remaining = ceil(remainingMs / 1000.0).toInt().coerceAtLeast(0)
+                if (remaining != state.remainingSeconds) {
+                    _restTimer.update {
+                        it.copy(
+                            remainingSeconds = remaining,
+                            running = remaining > 0,
+                            totalSeconds = maxOf(it.totalSeconds, remaining)
+                        )
+                    }
                 }
+                if (remaining <= 0) break
+                delay(200L)
             }
         }
     }
@@ -549,22 +643,22 @@ class TreinosViewModel(
         viewModelScope.launch {
             var completedSets = 0
             var totalVolume = 0.0
-            val exerciseLogs = workout.exercises.map { ex ->
-                val sets = _setProgressMap.value["${workout.id}:${ex.exerciseId}"].orEmpty()
-                val doneSets = sets.filter { it.completed }
-                completedSets += doneSets.size
-                doneSets.forEach { s -> totalVolume += s.loadKg * s.repsDone }
-                val peak = doneSets.maxOfOrNull { it.loadKg } ?: 0.0
+            val exerciseLogs = workout.exercises.map { exercise ->
+                val done = _setProgressMap.value["${workout.id}:${exercise.exerciseId}"].orEmpty().filter { it.completed }
+                completedSets += done.size
+                if (!exercise.isTimed) done.forEach { set -> totalVolume += set.loadKg * set.repsDone }
                 ExerciseLogEntry(
-                    exerciseName = ex.name,
-                    completedSets = doneSets.size,
-                    maxLoadKg = peak
+                    exerciseName = exercise.name,
+                    completedSets = done.size,
+                    maxLoadKg = done.maxOfOrNull { it.loadKg } ?: 0.0,
+                    libraryId = exercise.libraryId,
+                    bestReps = done.maxOfOrNull { it.repsDone } ?: 0
                 )
             }
 
             val startMs = _workoutStartEpochMs.value[workout.id]
             val elapsedMin = if (startMs != null) {
-                ((System.currentTimeMillis() - startMs) / 60_000L).toInt().coerceIn(5, 180)
+                ((System.currentTimeMillis() - startMs) / 60_000L).toInt().coerceIn(1, 240)
             } else {
                 workout.durationMinutes.coerceIn(10, 120)
             }
@@ -591,29 +685,43 @@ class TreinosViewModel(
             repository.logCompletedSession(session)
                 .onSuccess {
                     dismissRestTimer()
-                    _bannerMessage.value = "Treino registrado no histórico com sucesso!"
+                    clearDraftFor(workout.id)
+                    _bannerMessage.value = "Treino registrado no histórico."
                     onComplete()
                 }
-                .onFailure { err ->
-                    _bannerMessage.value = err.localizedMessage ?: "Erro ao registrar sessão."
-                }
+                .onFailure { err -> _bannerMessage.value = readable(err, "Não foi possível registrar o treino.") }
         }
     }
 
-    private fun unwrapFirestoreOrRethrow(error: Throwable): Throwable {
+    private fun readable(error: Throwable, fallback: String): String {
         val firestoreError = generateSequence(error) { it.cause }
             .filterIsInstance<FirebaseFirestoreException>()
             .firstOrNull()
         if (firestoreError == null && error is CancellationException) throw error
-        return firestoreError ?: error
+        if (firestoreError != null) {
+            return when (firestoreError.code) {
+                FirebaseFirestoreException.Code.PERMISSION_DENIED ->
+                    "A nuvem recusou o acesso deste aparelho. Entre de novo com o Google ou reinstale pelo instalador."
+                FirebaseFirestoreException.Code.UNAVAILABLE ->
+                    "Sem conexão com a nuvem. Os dados sincronizam quando a internet voltar."
+                else -> fallback
+            }
+        }
+        return (error as? IllegalArgumentException)?.message
+            ?: (error as? IllegalStateException)?.message
+            ?: fallback
     }
 
     companion object {
-        fun provideFactory(context: Context): ViewModelProvider.Factory = viewModelFactory {
+        fun provideFactory(context: Context, localMode: Boolean): ViewModelProvider.Factory = viewModelFactory {
             initializer {
+                val app = context.applicationContext
                 TreinosViewModel(
-                    repository = TreinosRepository(context.applicationContext),
-                    aiService = GeminiTutorService()
+                    repository = if (localMode) LocalTreinosRepository.getInstance(app) else TreinosRepository(app),
+                    aiSettingsStore = AiSettingsStore(app),
+                    draftStore = WorkoutDraftStore(app),
+                    appContext = app,
+                    isLocalMode = localMode
                 )
             }
         }

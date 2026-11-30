@@ -58,9 +58,32 @@ jobs:
         run: gradle :app:assembleDebug --stacktrace
 
       - name: Testes e capturas de tela
-        if: ${{ hashFiles('app/src/test/java/com/example/ScreenshotTest.kt') != '' }}
-        run: gradle :app:testDebugUnitTest --tests "com.example.ScreenshotTest" --stacktrace
+        id: testes
+        run: gradle :app:testDebugUnitTest --stacktrace
         continue-on-error: true
+
+      - name: Resumo dos testes
+        if: ${{ always() }}
+        run: |
+          python3 - <<'EOF'
+          import glob, xml.etree.ElementTree as ET
+          total = failed = 0
+          for path in glob.glob('app/build/test-results/testDebugUnitTest/*.xml'):
+              root = ET.parse(path).getroot()
+              for case in root.iter('testcase'):
+                  total += 1
+                  problem = case.find('failure')
+                  if problem is None:
+                      problem = case.find('error')
+                  if problem is not None:
+                      failed += 1
+                      print('FALHOU:', case.get('classname'), case.get('name'))
+                      print((problem.get('message') or '')[:600])
+                      print((problem.text or '')[:1800])
+                      print('-' * 60)
+          print(f'{total} testes, {failed} falhas')
+          EOF
+          ls -la app/build/outputs/roborazzi 2>/dev/null || echo "sem capturas"
 
       - name: Preparar arquivos
         run: |

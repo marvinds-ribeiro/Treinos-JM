@@ -1,51 +1,36 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Block
-import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.FitnessCenter
-import androidx.compose.material.icons.rounded.PersonAdd
-import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.VerifiedUser
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -60,652 +45,427 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.data.SetProgress
 import com.example.domain.DiastasisSafetyEngine
 import com.example.domain.GymEquipmentConfig
 import com.example.domain.StudentProfile
+import com.example.domain.WorkoutFocus
 import com.example.domain.WorkoutIntensity
 import com.example.domain.WorkoutPlan
+import com.example.ui.components.ChoicePill
+import com.example.ui.components.EmptyState
+import com.example.ui.components.Panel
+import com.example.ui.components.PanelDivider
+import com.example.ui.components.PrimaryButton
+import com.example.ui.components.ProfileBadge
+import com.example.ui.components.ScreenGutter
+import com.example.ui.components.ScreenTitle
+import com.example.ui.components.SectionHeading
 import com.example.ui.theme.AmberSoftContainer
 import com.example.ui.theme.AnatomicalCrimson
 import com.example.ui.theme.ClinicalSage
 import com.example.ui.theme.CrimsonSoftContainer
 import com.example.ui.theme.EditorialHairline
-import com.example.ui.theme.MonoFontFamily
+import com.example.ui.theme.MeasureStyle
+import com.example.ui.theme.MutedAsh
 import com.example.ui.theme.OnAmberSoft
-import com.example.ui.theme.PaleMintContainer
-import com.example.ui.theme.TherapeuticAmber
+import com.example.ui.theme.OnCrimsonSoft
 import com.example.ui.viewmodel.GenerationUiState
 
-@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TrainScreen(
     profiles: List<StudentProfile>,
     activeProfile: StudentProfile?,
     gymEquipment: GymEquipmentConfig,
     workouts: List<WorkoutPlan>,
+    setProgressMap: Map<String, List<SetProgress>>,
     generationState: GenerationUiState,
     onSelectProfile: (String) -> Unit,
     onGoToProfiles: () -> Unit,
     onGoToEquipment: () -> Unit,
-    onGenerateWorkout: (StudentProfile, String, Int, WorkoutIntensity) -> Unit,
+    onGenerateWorkout: (StudentProfile, WorkoutFocus, Int, WorkoutIntensity) -> Unit,
     onOpenWorkout: (WorkoutPlan) -> Unit,
     onDeleteWorkout: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val focusOptions = remember(activeProfile?.postpartumFilterEnabled) {
-        if (activeProfile?.postpartumFilterEnabled == true) {
-            listOf(
-                "Corpo Todo Anti-Diástase",
-                "Superiores, Costas e Postura",
-                "Glúteos e Pernas na Polia",
-                "Core Profundo e Respiração",
-                "Cardio Inclinado + Força Leve"
-            )
-        } else {
-            listOf(
-                "Corpo Todo (Full Body)",
-                "Superiores (Peito, Costas e Braços)",
-                "Inferiores e Glúteos",
-                "Costas, Ombros e Postura",
-                "Condicionamento + Esteira"
-            )
-        }
+    var focus by remember { mutableStateOf(WorkoutFocus.FULL_BODY) }
+    var duration by remember { mutableIntStateOf(40) }
+    var intensity by remember { mutableStateOf(WorkoutIntensity.MODERATE) }
+    var showGuide by remember { mutableStateOf(false) }
+    var deleteCandidate by remember { mutableStateOf<WorkoutPlan?>(null) }
+
+    val profileWorkouts = remember(workouts, activeProfile?.id) {
+        if (activeProfile == null) emptyList() else workouts.filter { it.profileId == activeProfile.id }
     }
 
-    var selectedFocus by remember(focusOptions) { mutableStateOf(focusOptions.first()) }
-    var selectedDuration by remember { mutableIntStateOf(40) }
-    var selectedIntensity by remember(activeProfile?.postpartumFilterEnabled) {
-        mutableStateOf(
-            if (activeProfile?.postpartumFilterEnabled == true) WorkoutIntensity.MODERATE
-            else WorkoutIntensity.MODERATE
-        )
+    fun doneSets(plan: WorkoutPlan): Int = plan.exercises.sumOf { exercise ->
+        setProgressMap["${plan.id}:${exercise.exerciseId}"].orEmpty().count { it.completed }.coerceAtMost(exercise.sets)
     }
-    var showDiastasisGuideSheet by remember { mutableStateOf(false) }
 
-    val profileWorkouts = remember(workouts, activeProfile) {
-        if (activeProfile == null) emptyList()
-        else workouts.filter { it.profileId == activeProfile.id }
-    }
+    val inProgress = profileWorkouts.firstOrNull { doneSets(it) in 1 until it.totalSets }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        contentPadding = PaddingValues(start = ScreenGutter, end = ScreenGutter, top = 20.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Header & Quick Profile Switcher
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item(key = "title") {
+            ScreenTitle(
+                title = if (activeProfile != null) "Bora, ${activeProfile.firstName}" else "Treinos JM",
+                subtitle = if (activeProfile != null) "O treino sai na hora, com o que tem na sua academia." else null
+            )
+        }
+
+        if (profiles.isNotEmpty()) {
+            item(key = "profiles") {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Column {
-                        Text(
-                            text = "Treinos JM",
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
-                        Text(
-                            text = "Tutor pessoal de academia e biomecânica",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                    profiles.forEach { profile ->
+                        ProfilePill(
+                            profile = profile,
+                            selected = profile.id == activeProfile?.id,
+                            onClick = { onSelectProfile(profile.id) }
                         )
                     }
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = PaleMintContainer,
-                        modifier = Modifier.clickable(onClick = onGoToEquipment)
+                        onClick = onGoToProfiles,
+                        shape = CircleShape,
+                        color = Color.Transparent,
+                        border = BorderStroke(1.dp, EditorialHairline),
+                        modifier = Modifier.size(52.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            Icon(
-                                Icons.Rounded.FitnessCenter,
-                                contentDescription = "Equipamentos",
-                                tint = ClinicalSage,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = "${gymEquipment.totalActiveCount} aparelhos",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = ClinicalSage
-                            )
-                        }
-                    }
-                }
-
-                if (profiles.isNotEmpty()) {
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        items(profiles, key = { it.id }) { p ->
-                            val isSelected = p.id == activeProfile?.id
-                            FilterChip(
-                                selected = isSelected,
-                                onClick = { onSelectProfile(p.id) },
-                                modifier = Modifier.testTag("switch_profile_${p.id}"),
-                                label = {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                    ) {
-                                        Text(p.name)
-                                        if (p.postpartumFilterEnabled) {
-                                            Icon(
-                                                Icons.Rounded.Shield,
-                                                contentDescription = "Pós-parto ativo",
-                                                modifier = Modifier.size(14.dp),
-                                                tint = if (isSelected) ClinicalSage else TherapeuticAmber
-                                            )
-                                        }
-                                    }
-                                },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = PaleMintContainer,
-                                    selectedLabelColor = ClinicalSage
-                                )
-                            )
-                        }
-                        item {
-                            TextButton(onClick = onGoToProfiles) {
-                                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text("Perfis")
-                            }
+                        Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.Add, contentDescription = "Adicionar perfil", tint = MutedAsh)
                         }
                     }
                 }
             }
         }
 
-        // Empty-state onboarding when no profile exists yet
         if (activeProfile == null) {
-            item {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, EditorialHairline)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = PaleMintContainer,
-                            modifier = Modifier.size(64.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    Icons.Rounded.PersonAdd,
-                                    contentDescription = "Criar perfil",
-                                    tint = ClinicalSage,
-                                    modifier = Modifier.size(32.dp)
-                                )
-                            }
+            item(key = "empty_profile") {
+                Panel {
+                    EmptyState(
+                        title = "Crie o primeiro perfil",
+                        body = "Com sexo, idade, nível e objetivo o app calibra exercícios, séries e cargas. Dá para ter um perfil para cada pessoa da casa.",
+                        action = {
+                            PrimaryButton(
+                                text = "Criar perfil",
+                                icon = Icons.Rounded.Add,
+                                onClick = onGoToProfiles,
+                                modifier = Modifier.testTag("train_create_profile_cta")
+                            )
                         }
-                        Text(
-                            text = "Comece criando o primeiro perfil",
-                            style = MaterialTheme.typography.titleLarge
-                        )
-                        Text(
-                            text = "Informe sexo, idade, altura, peso e ative o Escudo Anti-Diástase Pós-Cesárea se for o perfil da sua esposa. Você pode cadastrar quantos alunos quiser.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Button(
-                            onClick = onGoToProfiles,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(52.dp)
-                                .testTag("onboarding_create_profile_btn"),
-                            shape = RoundedCornerShape(14.dp)
-                        ) {
-                            Text("Cadastrar Perfil de Aluno")
-                        }
-                    }
+                    )
                 }
             }
         } else {
-            // Postpartum Anti-Diastasis Clinical Shield Banner
-            if (activeProfile.postpartumFilterEnabled) {
-                item {
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { showDiastasisGuideSheet = true }
-                            .testTag("diastasis_shield_banner"),
-                        shape = RoundedCornerShape(18.dp),
-                        color = AmberSoftContainer,
-                        border = BorderStroke(1.5.dp, TherapeuticAmber.copy(alpha = 0.45f))
+            if (inProgress != null) {
+                item(key = "resume") {
+                    Panel(
+                        color = ClinicalSage,
+                        onClick = { onOpenWorkout(inProgress) },
+                        modifier = Modifier.testTag("resume_workout_card")
                     ) {
-                        Row(
-                            modifier = Modifier.padding(16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = TherapeuticAmber.copy(alpha = 0.16f),
-                                modifier = Modifier.size(44.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        Icons.Rounded.Shield,
-                                        contentDescription = "Escudo Anti-Diástase",
-                                        tint = TherapeuticAmber,
-                                        modifier = Modifier.size(24.dp)
-                                    )
-                                }
-                            }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(modifier = Modifier.weight(1f)) {
+                                Text("Treino em andamento", style = MaterialTheme.typography.labelMedium, color = Color(0xFFD3E6E2))
                                 Text(
-                                    text = "Escudo Anti-Diástase Ativo",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = OnAmberSoft
+                                    text = inProgress.title,
+                                    style = MaterialTheme.typography.titleLarge,
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = "${activeProfile.deliveryEnum.labelPt} • ${activeProfile.monthsPostpartum} meses • ${activeProfile.protectionEnum.labelPt}. Toque para ver exercícios bloqueados.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = OnAmberSoft
+                                    text = "${doneSets(inProgress)} de ${inProgress.totalSets} séries",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = Color(0xFFD3E6E2)
                                 )
                             }
-                            Icon(
-                                Icons.AutoMirrored.Rounded.ArrowForward,
-                                contentDescription = "Ver protocolo",
-                                tint = TherapeuticAmber
-                            )
+                            Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(36.dp))
                         }
                     }
                 }
             }
 
-            // AI Workout Builder Card
-            item {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(22.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, EditorialHairline)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column {
-                                Text(
-                                    text = "Montar Novo Treino com IA",
-                                    style = MaterialTheme.typography.titleLarge
-                                )
-                                Text(
-                                    text = "Para ${activeProfile.name} (${activeProfile.heightCm} cm • ${"%.1f".format(activeProfile.weightKg)} kg • ${activeProfile.age} anos)",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
+            item(key = "builder") {
+                Panel(modifier = Modifier.testTag("workout_builder")) {
+                    Text("Novo treino", style = MaterialTheme.typography.titleLarge)
 
-                        // Focus Chips
-                        Text("Foco da sessão de hoje", style = MaterialTheme.typography.labelLarge)
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            focusOptions.forEach { focus ->
-                                FilterChip(
-                                    selected = selectedFocus == focus,
-                                    onClick = { selectedFocus = focus },
-                                    label = { Text(focus) }
-                                )
-                            }
-                        }
-
-                        // Duration chips
-                        Text("Duração estimada", style = MaterialTheme.typography.labelLarge)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf(25, 40, 55).forEach { mins ->
-                                FilterChip(
-                                    selected = selectedDuration == mins,
-                                    onClick = { selectedDuration = mins },
-                                    label = {
-                                        Text(
-                                            "$mins min",
-                                            style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFontFamily)
-                                        )
-                                    }
-                                )
-                            }
-                        }
-
-                        // Intensity chips
-                        Text("Intensidade", style = MaterialTheme.typography.labelLarge)
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            WorkoutIntensity.entries.forEach { level ->
-                                FilterChip(
-                                    selected = selectedIntensity == level,
-                                    onClick = { selectedIntensity = level },
-                                    label = { Text(level.labelPt) }
-                                )
-                            }
-                        }
-
-                        // Error banner if AI generation failed
-                        if (generationState is GenerationUiState.Error) {
-                            Surface(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(14.dp),
-                                color = CrimsonSoftContainer,
-                                border = BorderStroke(1.dp, AnatomicalCrimson.copy(alpha = 0.35f))
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(14.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Text(
-                                        text = "Não foi possível gerar o treino",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = AnatomicalCrimson
-                                    )
-                                    Text(
-                                        text = generationState.message,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = AnatomicalCrimson
+                    BuilderLabel("Foco")
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        WorkoutFocus.entries.chunked(2).forEach { pair ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                pair.forEach { option ->
+                                    ChoicePill(
+                                        label = option.labelPt,
+                                        detail = option.detailPt,
+                                        selected = focus == option,
+                                        onClick = { focus = option },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 64.dp)
+                                            .testTag("focus_${option.name.lowercase()}")
                                     )
                                 }
                             }
                         }
+                    }
 
-                        val isGenerating = generationState is GenerationUiState.Loading
-                        Button(
-                            onClick = {
-                                onGenerateWorkout(
-                                    activeProfile,
-                                    selectedFocus,
-                                    selectedDuration,
-                                    selectedIntensity
-                                )
-                            },
-                            enabled = !isGenerating,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(56.dp)
-                                .testTag("generate_workout_button"),
-                            shape = RoundedCornerShape(16.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = ClinicalSage)
-                        ) {
-                            if (isGenerating) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(20.dp),
-                                    color = Color.White,
-                                    strokeWidth = 2.5.dp
-                                )
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Text("Gerando treino seguro...")
-                            } else {
-                                Icon(Icons.Rounded.AutoAwesome, contentDescription = null)
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("Gerar Treino Guiado com IA")
-                            }
-                        }
-
-                        if (generationState is GenerationUiState.Loading) {
-                            Text(
-                                text = generationState.statusMessage,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = ClinicalSage
+                    BuilderLabel("Tempo")
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(20, 30, 40, 50, 60).forEach { minutes ->
+                            ChoicePill(
+                                label = "$minutes",
+                                detail = "min",
+                                selected = duration == minutes,
+                                onClick = { duration = minutes },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("duration_$minutes")
                             )
                         }
                     }
-                }
-            }
 
-            // Saved Workouts Section
-            item {
-                Text(
-                    text = "Treinos Salvos de ${activeProfile.name}",
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(top = 4.dp)
-                )
-            }
+                    BuilderLabel("Intensidade")
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        WorkoutIntensity.entries.forEach { level ->
+                            ChoicePill(
+                                label = level.labelPt,
+                                selected = intensity == level,
+                                onClick = { intensity = level },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("intensity_${level.name.lowercase()}")
+                            )
+                        }
+                    }
 
-            if (profileWorkouts.isEmpty()) {
-                item {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, EditorialHairline)
-                    ) {
+                    if (generationState is GenerationUiState.Error) {
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Surface(color = CrimsonSoftContainer, shape = RoundedCornerShape(14.dp)) {
+                            Text(
+                                text = generationState.message,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = OnCrimsonSoft,
+                                modifier = Modifier.padding(14.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(18.dp))
+                    PrimaryButton(
+                        text = "Montar treino",
+                        icon = Icons.Rounded.Bolt,
+                        loading = generationState is GenerationUiState.Loading,
+                        onClick = { onGenerateWorkout(activeProfile, focus, duration, intensity) },
+                        modifier = Modifier.testTag("generate_workout_button")
+                    )
+
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = "Nenhum treino gerado ainda para ${activeProfile.name}. Escolha o foco acima e toque em 'Gerar Treino Guiado com IA'.",
+                            text = "${gymEquipment.totalActiveCount} aparelhos marcados",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(18.dp)
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(onClick = onGoToEquipment, modifier = Modifier.heightIn(min = 48.dp)) {
+                            Text("Ver academia", style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                }
+            }
+
+            if (activeProfile.postpartumFilterEnabled) {
+                item(key = "postpartum") {
+                    Panel(
+                        color = AmberSoftContainer,
+                        onClick = { showGuide = true },
+                        modifier = Modifier.testTag("diastasis_shield_card")
+                    ) {
+                        Text("Proteção pós-parto ligada", style = MaterialTheme.typography.titleMedium, color = OnAmberSoft)
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "${activeProfile.deliveryEnum.labelPt}, ${activeProfile.monthsPostpartum} meses. " +
+                                "Nível ${activeProfile.protectionEnum.labelPt.lowercase()}. Toque para ver o que fica de fora.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = OnAmberSoft
                         )
                     }
                 }
-            } else {
-                items(profileWorkouts, key = { it.id }) { plan ->
-                    SavedWorkoutCard(
-                        plan = plan,
-                        onOpen = { onOpenWorkout(plan) },
-                        onDelete = { onDeleteWorkout(plan.id) }
-                    )
-                }
             }
-        }
-    }
 
-    if (showDiastasisGuideSheet) {
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ModalBottomSheet(
-            onDismissRequest = { showDiastasisGuideSheet = false },
-            sheetState = sheetState,
-            containerColor = MaterialTheme.colorScheme.surface
-        ) {
-            DiastasisGuideSheetContent(onClose = { showDiastasisGuideSheet = false })
-        }
-    }
-}
+            item(key = "saved_heading") { SectionHeading("Treinos de ${activeProfile.firstName}") }
 
-@Composable
-private fun SavedWorkoutCard(
-    plan: WorkoutPlan,
-    onOpen: () -> Unit,
-    onDelete: () -> Unit
-) {
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onOpen)
-            .testTag("saved_workout_card_${plan.id}"),
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, EditorialHairline)
-    ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
+            if (profileWorkouts.isEmpty()) {
+                item(key = "saved_empty") {
                     Text(
-                        text = plan.title,
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                    Text(
-                        text = "${plan.focus} • ${plan.durationMinutes} min • ${plan.exercises.size} exercícios",
-                        style = MaterialTheme.typography.bodySmall,
+                        text = "Nenhum treino ainda. Escolha foco e tempo acima e toque em Montar treino.",
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                IconButton(onClick = onDelete) {
-                    Icon(
-                        Icons.Rounded.DeleteOutline,
-                        contentDescription = "Excluir treino",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+            } else {
+                items(profileWorkouts, key = { it.id }) { plan ->
+                    SavedWorkoutRow(
+                        plan = plan,
+                        done = doneSets(plan),
+                        onOpen = { onOpenWorkout(plan) },
+                        onDelete = { deleteCandidate = plan }
                     )
                 }
             }
+        }
+    }
 
-            if (plan.postpartumSafeApplied) {
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = PaleMintContainer
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            Icons.Rounded.VerifiedUser,
-                            contentDescription = "Verificado anti-diástase",
-                            tint = ClinicalSage,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            text = "Verificado pelo Escudo Anti-Diástase Pós-Cesárea",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = ClinicalSage
-                        )
-                    }
-                }
-            }
+    deleteCandidate?.let { candidate ->
+        AlertDialog(
+            onDismissRequest = { deleteCandidate = null },
+            title = { Text("Excluir este treino?") },
+            text = { Text("${candidate.title} sai da lista. O histórico de treinos feitos continua guardado.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    onDeleteWorkout(candidate.id)
+                    deleteCandidate = null
+                }) { Text("Excluir", color = AnatomicalCrimson) }
+            },
+            dismissButton = { TextButton(onClick = { deleteCandidate = null }) { Text("Manter") } }
+        )
+    }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+    if (showGuide) {
+        ModalBottomSheet(
+            onDismissRequest = { showGuide = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = MaterialTheme.colorScheme.background
+        ) {
+            PostpartumGuideSheet(onClose = { showGuide = false })
+        }
+    }
+}
+
+@Composable
+private fun BuilderLabel(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 18.dp, bottom = 8.dp)
+    )
+}
+
+@Composable
+private fun ProfilePill(profile: StudentProfile, selected: Boolean, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        shape = CircleShape,
+        color = if (selected) MaterialTheme.colorScheme.surface else Color.Transparent,
+        border = if (selected) null else BorderStroke(1.dp, EditorialHairline),
+        modifier = Modifier
+            .heightIn(min = 52.dp)
+            .testTag("profile_chip_${profile.id}")
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 5.dp, end = 16.dp, top = 5.dp, bottom = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            ProfileBadge(name = profile.name, sex = profile.sexEnum, size = 42.dp, selected = selected)
+            Text(
+                text = profile.firstName,
+                style = MaterialTheme.typography.titleSmall,
+                color = if (selected) MaterialTheme.colorScheme.onSurface else MutedAsh
+            )
+        }
+    }
+}
+
+@Composable
+private fun SavedWorkoutRow(plan: WorkoutPlan, done: Int, onOpen: () -> Unit, onDelete: () -> Unit) {
+    Panel(
+        contentPadding = PaddingValues(start = 18.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
+        onClick = onOpen,
+        modifier = Modifier.testTag("saved_workout_card_${plan.id}")
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    text = "Abrir Tutor e Iniciar",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = ClinicalSage
+                    text = plan.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
+                Text(
+                    text = "${plan.exercises.size} exercícios · ${plan.durationMinutes} min · ${plan.intensityEnum.labelPt.lowercase()}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (done > 0) {
+                Text(text = "$done/${plan.totalSets}", style = MeasureStyle, color = ClinicalSage)
                 Spacer(modifier = Modifier.width(4.dp))
-                Icon(
-                    Icons.AutoMirrored.Rounded.ArrowForward,
-                    contentDescription = "Abrir treino",
-                    tint = ClinicalSage,
-                    modifier = Modifier.size(18.dp)
-                )
+            }
+            IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
+                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Excluir treino", tint = MutedAsh)
             }
         }
     }
 }
 
 @Composable
-private fun DiastasisGuideSheetContent(onClose: () -> Unit) {
+private fun PostpartumGuideSheet(onClose: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp)
-            .padding(bottom = 32.dp),
+            .padding(horizontal = ScreenGutter)
+            .padding(bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Icon(Icons.Rounded.Shield, contentDescription = null, tint = TherapeuticAmber, modifier = Modifier.size(26.dp))
-            Text(
-                text = "Protocolo Clínico Anti-Diástase",
-                style = MaterialTheme.typography.headlineSmall
-            )
-        }
-
+        Text("Proteção pós-parto", style = MaterialTheme.typography.headlineSmall)
         Text(
-            text = "Quando o Escudo Pós-Parto está ativo (4–5+ meses pós-cesárea), o Treinos JM bloqueia automaticamente movimentos que elevam a pressão intra-abdominal e protegem a linha alba.",
+            text = "Com a proteção ligada, o app só monta treinos com exercícios que não aumentam a pressão na barriga. " +
+                "É uma orientação de treino: siga sempre a liberação do seu médico ou da sua fisioterapeuta.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
-        Text(
-            text = "3 Checkpoints Essenciais Durante o Treino",
-            style = MaterialTheme.typography.titleMedium,
-            color = ClinicalSage
-        )
-
-        DiastasisSafetyEngine.clinicalCheckpoints.forEach { (title, desc) ->
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                color = PaleMintContainer.copy(alpha = 0.55f)
-            ) {
-                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = ClinicalSage, modifier = Modifier.size(16.dp))
-                        Text(title, style = MaterialTheme.typography.titleSmall, color = ClinicalSage)
+        Panel {
+            Text("Durante o treino", style = MaterialTheme.typography.titleMedium)
+            Spacer(modifier = Modifier.height(12.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                DiastasisSafetyEngine.clinicalCheckpoints.forEachIndexed { index, (title, body) ->
+                    if (index > 0) PanelDivider()
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(title, style = MaterialTheme.typography.titleSmall)
+                        Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Text(desc, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
                 }
             }
         }
 
-        HorizontalDivider(color = EditorialHairline)
-
-        Text(
-            text = "Padrões Bloqueados Automaticamente",
-            style = MaterialTheme.typography.titleMedium,
-            color = AnatomicalCrimson
-        )
-
-        DiastasisSafetyEngine.blockedRules.forEach { rule ->
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                color = CrimsonSoftContainer.copy(alpha = 0.5f),
-                border = BorderStroke(1.dp, AnatomicalCrimson.copy(alpha = 0.2f))
-            ) {
-                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(Icons.Rounded.Block, contentDescription = null, tint = AnatomicalCrimson, modifier = Modifier.size(16.dp))
-                        Text(rule.title, style = MaterialTheme.typography.titleSmall, color = AnatomicalCrimson)
+        Panel {
+            Text("O que fica de fora", style = MaterialTheme.typography.titleMedium)
+            Spacer(modifier = Modifier.height(12.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                DiastasisSafetyEngine.blockedRules.forEachIndexed { index, rule ->
+                    if (index > 0) PanelDivider()
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(rule.title, style = MaterialTheme.typography.titleSmall)
+                        Text(rule.whyBlocked, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("No lugar: ${rule.safeAlternative}", style = MaterialTheme.typography.bodyMedium, color = ClinicalSage)
                     }
-                    Text(rule.whyBlocked, style = MaterialTheme.typography.bodySmall)
-                    Text(
-                        text = "Substituição segura: ${rule.safeAlternative}",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = ClinicalSage
-                    )
                 }
             }
         }
 
-        OutlinedButton(
-            onClick = onClose,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(48.dp),
-            shape = RoundedCornerShape(14.dp)
-        ) {
-            Text("Entendi")
-        }
+        PrimaryButton(text = "Entendi", onClick = onClose)
     }
 }
