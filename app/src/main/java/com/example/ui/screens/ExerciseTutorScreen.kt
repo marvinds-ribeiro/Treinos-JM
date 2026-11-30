@@ -646,7 +646,8 @@ private fun CompactSet(exercise: ExerciseInstruction, set: SetProgress, onClick:
         )
         Text(
             text = setSummary(exercise, set),
-            style = numeralStyle(16.sp, FontWeight.SemiBold),
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold,
             color = if (set.completed) MaterialTheme.colorScheme.onSurface else MutedAsh
         )
     }

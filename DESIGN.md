@@ -48,7 +48,7 @@ O verde nunca decora: se está verde, dá para tocar ou está selecionado.
 
 ## Componentes (`ui/components`)
 
-- `ExerciseStage`: palco 4:3 branco. Vídeo em loop sem som, recortado pelo centro; enquanto não há
+- `ExerciseStage`: palco 3:2 branco. Vídeo em loop sem som, recortado pelo centro; enquanto não há
   vídeo, imagem do exercício ou `MuscleMap`. O botão no canto alterna vídeo e mapa.
 - `MuscleMap`: corpo de frente e de costas em cinza quente; principal em vermelhão, auxiliar em coral.
 - `RestTimerPanel`: preso ao rodapé, verde, anel de 236 dp, três ações de 60 dp. Bipe nos três

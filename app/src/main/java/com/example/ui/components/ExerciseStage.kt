@@ -91,7 +91,7 @@ fun ExerciseStage(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .aspectRatio(4f / 3f)
+            .aspectRatio(3f / 2f)
             .clip(RoundedCornerShape(24.dp))
             .background(Color.White)
     ) {
