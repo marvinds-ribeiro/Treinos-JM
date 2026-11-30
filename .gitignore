@@ -23,3 +23,6 @@ debug.keystore
 /*.mp4
 /app/google-services.json
 /local/
+
+# Ferramentas USB baixadas pelo instalador
+/ferramentas/platform-tools/

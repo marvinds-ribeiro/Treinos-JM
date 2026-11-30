@@ -71,7 +71,6 @@ import com.example.ui.components.ScreenGutter
 import com.example.ui.components.equipmentTypeForKey
 import com.example.ui.theme.ClinicalSage
 import com.example.ui.theme.MeasureStyle
-import com.example.ui.theme.MonoFontFamily
 import com.example.ui.theme.MutedAsh
 import com.example.ui.theme.SoftLinen
 import com.example.ui.viewmodel.RestTimerState
@@ -201,8 +200,6 @@ fun WorkoutDetailScreen(
                     Row(verticalAlignment = Alignment.Bottom) {
                         Text(
                             text = "$totalDone",
-                            fontFamily = MonoFontFamily,
-                            fontWeight = FontWeight.ExtraBold,
                             style = MaterialTheme.typography.displayMedium
                         )
                         Text(
@@ -314,7 +311,7 @@ private fun ExerciseRow(position: Int, exercise: ExerciseInstruction, done: Int,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "${prescriptionLabel(exercise)} · ${equipmentLabel(exercise.equipmentKey)}",
+                    text = "${prescriptionDetail(exercise)} · ${equipmentLabel(exercise.equipmentKey)}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,

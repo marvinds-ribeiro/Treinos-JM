@@ -68,6 +68,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.data.SetProgress
 import com.example.domain.ExerciseInstruction
 import com.example.domain.GymEquipmentCatalog
@@ -93,7 +94,7 @@ import com.example.ui.theme.AnatomicalCrimson
 import com.example.ui.theme.ClinicalSage
 import com.example.ui.theme.CrimsonSoftContainer
 import com.example.ui.theme.MeasureStyle
-import com.example.ui.theme.MonoFontFamily
+import com.example.ui.theme.numeralStyle
 import com.example.ui.theme.MutedAsh
 import com.example.ui.theme.OnAmberSoft
 import com.example.ui.theme.OnCrimsonSoft
@@ -106,10 +107,10 @@ import com.example.ui.viewmodel.CoachStreamUiState
 import com.example.ui.viewmodel.RestTimerState
 
 /** Texto da prescrição: "3 × 10–12", "2 × 60 s", "1 × 10 min". */
-fun prescriptionLabel(exercise: ExerciseInstruction): String {
-    val side = if (exercise.perSide) " cada lado" else ""
-    return "${exercise.sets} × ${exercise.reps}$side"
-}
+fun prescriptionLabel(exercise: ExerciseInstruction): String = "${exercise.sets} × ${exercise.reps}"
+
+fun prescriptionDetail(exercise: ExerciseInstruction): String =
+    if (exercise.perSide) "${prescriptionLabel(exercise)} cada lado" else prescriptionLabel(exercise)
 
 fun equipmentLabel(equipmentKey: String): String = when (equipmentKey) {
     "bodyweight" -> "Peso do corpo"
@@ -172,19 +173,12 @@ fun ExerciseTutorScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    Column {
-                        Text(
-                            text = "Exercício ${exerciseIndex + 1} de ${workout.exercises.size}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = exercise.name,
-                            style = MaterialTheme.typography.titleLarge,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                    Text(
+                        text = "Exercício ${exerciseIndex + 1} de ${workout.exercises.size}",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack, modifier = Modifier.testTag("exercise_tutor_back")) {
@@ -236,6 +230,13 @@ fun ExerciseTutorScreen(
         ) {
             item(key = "stage") {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        text = exercise.name,
+                        style = MaterialTheme.typography.headlineMedium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("exercise_title")
+                    )
                     ExerciseStage(exercise = exercise, sex = workout.sexEnum)
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -414,10 +415,8 @@ private fun HowToPanel(exercise: ExerciseInstruction) {
                         ) {
                             Text(
                                 text = "${index + 1}",
-                                fontFamily = MonoFontFamily,
-                                fontWeight = FontWeight.Bold,
-                                color = OnPaleMint,
-                                style = MaterialTheme.typography.labelLarge
+                                style = numeralStyle(16.sp, FontWeight.Bold),
+                                color = OnPaleMint
                             )
                         }
                         Text(
@@ -484,6 +483,7 @@ private fun SetsPanel(
         Spacer(modifier = Modifier.height(4.dp))
         Text(
             text = buildString {
+                if (exercise.perSide) append("Cada lado · ")
                 append("Descanso de ${exercise.restSeconds} s")
                 if (exercise.suggestedLoad.isNotBlank()) append(" · ${exercise.suggestedLoad}")
             },
@@ -529,13 +529,13 @@ private fun SetsPanel(
     }
 }
 
-private fun loadText(exercise: ExerciseInstruction, set: SetProgress): String =
-    if (exercise.usesLoad) "${WorkoutGenerator.formatKg(set.loadKg)} kg" else "peso do corpo"
-
-private fun effortText(exercise: ExerciseInstruction, set: SetProgress): String = when {
-    exercise.isTimed && set.repsDone >= 120 -> "${set.repsDone / 60} min"
-    exercise.isTimed -> "${set.repsDone} s"
-    else -> "${set.repsDone} rep"
+private fun setSummary(exercise: ExerciseInstruction, set: SetProgress): String {
+    val effort = when {
+        exercise.isTimed && set.repsDone >= 120 -> "${set.repsDone / 60} min"
+        exercise.isTimed -> "${set.repsDone} s"
+        else -> "${set.repsDone} reps"
+    }
+    return if (exercise.usesLoad) "${WorkoutGenerator.formatKg(set.loadKg)} kg × $effort" else effort
 }
 
 @Composable
@@ -559,7 +559,7 @@ private fun FocusedSet(
             text = "Série ${set.setNumber} de $total",
             style = MaterialTheme.typography.titleMedium
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (exercise.usesLoad) {
                 val step = exercise.loadStepKg.takeIf { it > 0.0 } ?: 1.0
                 Stepper(
@@ -569,7 +569,7 @@ private fun FocusedSet(
                     onPlus = { onLoad(step) },
                     minusLabel = "Diminuir carga",
                     plusLabel = "Aumentar carga",
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
             val timedStep = if (set.repsDone >= 120) 60 else 5
@@ -587,7 +587,7 @@ private fun FocusedSet(
                 onPlus = { onReps(if (exercise.isTimed) timedStep else 1) },
                 minusLabel = "Diminuir",
                 plusLabel = "Aumentar",
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.fillMaxWidth()
             )
         }
         if (set.completed) {
@@ -633,9 +633,7 @@ private fun CompactSet(exercise: ExerciseInstruction, set: SetProgress, onClick:
             } else {
                 Text(
                     text = "${set.setNumber}",
-                    fontFamily = MonoFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.labelMedium,
+                    style = numeralStyle(14.sp, FontWeight.Bold),
                     color = SoftSlate
                 )
             }
@@ -647,10 +645,8 @@ private fun CompactSet(exercise: ExerciseInstruction, set: SetProgress, onClick:
             modifier = Modifier.weight(1f)
         )
         Text(
-            text = "${loadText(exercise, set)} × ${effortText(exercise, set)}",
-            style = MaterialTheme.typography.bodyMedium,
-            fontFamily = MonoFontFamily,
-            fontWeight = FontWeight.Medium,
+            text = setSummary(exercise, set),
+            style = numeralStyle(16.sp, FontWeight.SemiBold),
             color = if (set.completed) MaterialTheme.colorScheme.onSurface else MutedAsh
         )
     }

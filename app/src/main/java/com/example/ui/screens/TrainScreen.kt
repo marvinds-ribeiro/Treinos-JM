@@ -206,11 +206,12 @@ fun TrainScreen(
                                     ChoicePill(
                                         label = option.labelPt,
                                         detail = option.detailPt,
+                                        detailMaxLines = 2,
                                         selected = focus == option,
                                         onClick = { focus = option },
                                         modifier = Modifier
                                             .weight(1f)
-                                            .heightIn(min = 64.dp)
+                                            .heightIn(min = 84.dp)
                                             .testTag("focus_${option.name.lowercase()}")
                                     )
                                 }
@@ -237,7 +238,11 @@ fun TrainScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         WorkoutIntensity.entries.forEach { level ->
                             ChoicePill(
-                                label = level.labelPt,
+                                label = when (level) {
+                                    WorkoutIntensity.LIGHT -> "Leve"
+                                    WorkoutIntensity.MODERATE -> "Médio"
+                                    WorkoutIntensity.CHALLENGING -> "Intenso"
+                                },
                                 selected = intensity == level,
                                 onClick = { intensity = level },
                                 modifier = Modifier

@@ -348,8 +348,13 @@ object WorkoutGenerator {
         points -= 0.9 * (equipmentUse[lib.mainEquipmentKey(selected)] ?: 0)
         if (profile.postpartumFilterEnabled && lib.postpartum == PostpartumSafety.SAFE) points += 1.2
         if (profile.levelEnum == FitnessLevel.BEGINNER && lib.perSide) points -= 0.4
+        // Quem já treina precisa de carga: exercício sem peso só entra se não houver opção.
+        val unloadedStrength = lib.baseLoadKg <= 0.0 && lib.role != ExerciseRole.CORE
+        if (unloadedStrength && profile.levelEnum != FitnessLevel.BEGINNER && !profile.postpartumFilterEnabled) {
+            points -= 2.4
+        }
         when (profile.goalEnum) {
-            TrainingGoal.HYPERTROPHY -> if (lib.baseLoadKg > 0.0) points += 0.6
+            TrainingGoal.HYPERTROPHY -> if (lib.baseLoadKg > 0.0) points += 1.0
             TrainingGoal.POSTURE_MOBILITY -> if (lib.pattern == MovementPattern.REAR_DELT ||
                 lib.pattern == MovementPattern.PULL_HORIZONTAL || lib.pattern == MovementPattern.CORE_STABILITY
             ) points += 0.7

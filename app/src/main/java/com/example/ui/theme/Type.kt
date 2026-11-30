@@ -5,6 +5,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 import com.example.R
 
@@ -23,28 +24,23 @@ val BodyFontFamily = FontFamily(
     Font(R.font.inter_bold, FontWeight.Bold)
 )
 
-// Só para medidas: cronômetro, quilos e repetições.
-val MonoFontFamily = FontFamily(
-    Font(R.font.mono_medium, FontWeight.Medium),
-    Font(R.font.mono_bold, FontWeight.Bold),
-    Font(R.font.mono_extrabold, FontWeight.ExtraBold)
+/** Numerais de medida (cronômetro, kg, repetições): a mesma família dos títulos, com largura fixa. */
+val MonoFontFamily = DisplayFontFamily
+
+private const val TabularFigures = "tnum"
+
+fun numeralStyle(size: TextUnit, weight: FontWeight = FontWeight.ExtraBold): TextStyle = TextStyle(
+    fontFamily = DisplayFontFamily,
+    fontWeight = weight,
+    fontSize = size,
+    lineHeight = size * 1.08f,
+    letterSpacing = (-0.02f * size.value).sp,
+    fontFeatureSettings = TabularFigures
 )
 
 val TreinosTypography = Typography(
-    displayLarge = TextStyle(
-        fontFamily = MonoFontFamily,
-        fontWeight = FontWeight.ExtraBold,
-        fontSize = 96.sp,
-        lineHeight = 100.sp,
-        letterSpacing = (-3).sp
-    ),
-    displayMedium = TextStyle(
-        fontFamily = MonoFontFamily,
-        fontWeight = FontWeight.ExtraBold,
-        fontSize = 56.sp,
-        lineHeight = 60.sp,
-        letterSpacing = (-1.5).sp
-    ),
+    displayLarge = numeralStyle(96.sp),
+    displayMedium = numeralStyle(56.sp),
     displaySmall = TextStyle(
         fontFamily = DisplayFontFamily,
         fontWeight = FontWeight.ExtraBold,
@@ -132,10 +128,4 @@ val TreinosTypography = Typography(
 )
 
 /** Números de medida (kg, repetições, tempo) com largura fixa. */
-val MeasureStyle = TextStyle(
-    fontFamily = MonoFontFamily,
-    fontWeight = FontWeight.Bold,
-    fontSize = 20.sp,
-    lineHeight = 24.sp,
-    letterSpacing = (-0.5).sp
-)
+val MeasureStyle: TextStyle = numeralStyle(20.sp, FontWeight.Bold)

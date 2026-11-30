@@ -66,7 +66,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.ClinicalSage
 import com.example.ui.theme.ClinicalSageDark
-import com.example.ui.theme.MonoFontFamily
+import com.example.ui.theme.numeralStyle
 import com.example.ui.viewmodel.RestTimerState
 
 private val OnTimer = Color.White
@@ -136,9 +136,7 @@ fun RestTimerPanel(
                 if (compact) {
                     Text(
                         text = formatClock(state.remainingSeconds),
-                        fontFamily = MonoFontFamily,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 40.sp,
+                        style = numeralStyle(40.sp),
                         color = OnTimer,
                         modifier = Modifier
                             .padding(horizontal = 8.dp)
@@ -258,11 +256,7 @@ private fun CountdownRing(state: RestTimerState, finished: Boolean) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 text = if (finished) "0" else clock,
-                fontFamily = MonoFontFamily,
-                fontWeight = FontWeight.ExtraBold,
-                fontSize = if (clock.length > 2) 72.sp else 104.sp,
-                lineHeight = if (clock.length > 2) 76.sp else 108.sp,
-                letterSpacing = (-3).sp,
+                style = numeralStyle(if (clock.length > 2) 76.sp else 108.sp),
                 color = OnTimer,
                 textAlign = TextAlign.Center,
                 maxLines = 1
@@ -362,9 +356,7 @@ fun RestTimerStrip(state: RestTimerState, onOpen: () -> Unit, onDismiss: () -> U
         ) {
             Text(
                 text = formatClock(state.remainingSeconds),
-                fontFamily = MonoFontFamily,
-                fontWeight = FontWeight.ExtraBold,
-                fontSize = 30.sp,
+                style = numeralStyle(30.sp),
                 color = OnTimer
             )
             Spacer(modifier = Modifier.width(12.dp))

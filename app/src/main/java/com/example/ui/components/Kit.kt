@@ -184,7 +184,8 @@ fun ChoicePill(
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    detail: String? = null
+    detail: String? = null,
+    detailMaxLines: Int = 1
 ) {
     Surface(
         onClick = onClick,
@@ -195,13 +196,14 @@ fun ChoicePill(
         border = if (selected) null else BorderStroke(1.dp, EditorialHairline)
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.Center
         ) {
             Text(
                 text = label,
                 style = MaterialTheme.typography.titleSmall,
                 maxLines = 1,
+                softWrap = false,
                 overflow = TextOverflow.Ellipsis
             )
             if (!detail.isNullOrBlank()) {
@@ -209,7 +211,7 @@ fun ChoicePill(
                     text = detail,
                     style = MaterialTheme.typography.bodySmall,
                     color = if (selected) Color.White.copy(alpha = 0.86f) else MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    maxLines = detailMaxLines,
                     overflow = TextOverflow.Ellipsis
                 )
             }
@@ -360,4 +362,19 @@ fun PanelDivider(modifier: Modifier = Modifier) {
             .height(1.dp)
             .background(EditorialHairline)
     )
+}
+
+/** Número de medida com a unidade em corpo menor: "43 min", "12 kg". */
+@Composable
+fun Measure(value: String, unit: String, modifier: Modifier = Modifier, color: Color = Color.Unspecified) {
+    Row(modifier = modifier, verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        Text(text = value, style = MeasureStyle, color = color, maxLines = 1)
+        Text(
+            text = unit,
+            style = MaterialTheme.typography.labelMedium,
+            color = MutedAsh,
+            maxLines = 1,
+            modifier = Modifier.padding(bottom = 2.dp)
+        )
+    }
 }

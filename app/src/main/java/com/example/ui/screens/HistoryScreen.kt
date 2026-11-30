@@ -42,6 +42,7 @@ import com.example.domain.WorkoutGenerator
 import com.example.domain.WorkoutSessionLog
 import com.example.ui.components.ChoicePill
 import com.example.ui.components.EmptyState
+import com.example.ui.components.Measure
 import com.example.ui.components.Panel
 import com.example.ui.components.PanelDivider
 import com.example.ui.components.ScreenGutter
@@ -249,7 +250,7 @@ private fun TrendRow(trend: LoadTrend) {
     val diff = last - first
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(trend.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(trend.name, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(
                 text = when {
                     diff > 0 -> "Subiu ${WorkoutGenerator.formatKg(diff)} kg em ${trend.loads.size} treinos"
@@ -260,7 +261,7 @@ private fun TrendRow(trend: LoadTrend) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        Canvas(modifier = Modifier.size(width = 72.dp, height = 32.dp)) {
+        Canvas(modifier = Modifier.size(width = 56.dp, height = 30.dp)) {
             val low = trend.loads.min()
             val high = trend.loads.max()
             val span = (high - low).takeIf { it > 0.0 } ?: 1.0
@@ -273,12 +274,7 @@ private fun TrendRow(trend: LoadTrend) {
             }
             drawPath(path, ClinicalSage, style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
-        Text(
-            text = "${WorkoutGenerator.formatKg(last)} kg",
-            style = MeasureStyle,
-            modifier = Modifier.width(76.dp),
-            textAlign = TextAlign.End
-        )
+        Measure(value = WorkoutGenerator.formatKg(last), unit = "kg")
     }
 }
 
@@ -294,7 +290,7 @@ private fun SessionRow(session: WorkoutSessionLog, dateLabel: String, volumeLabe
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            Text(text = "${session.durationMinutes} min", style = MeasureStyle)
+            Measure(value = "${session.durationMinutes}", unit = "min")
         }
         Spacer(modifier = Modifier.height(10.dp))
         Text(
