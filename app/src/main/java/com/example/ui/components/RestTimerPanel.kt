@@ -74,7 +74,7 @@ private val OnTimerSoft = Color(0xFFD3E6E2)
 
 fun formatClock(totalSeconds: Int): String {
     val safe = totalSeconds.coerceAtLeast(0)
-    return if (safe >= 60) "%d:%02d".format(safe / 60, safe % 60) else safe.toString()
+    return if (safe >= 100) "%d:%02d".format(safe / 60, safe % 60) else safe.toString()
 }
 
 /**
