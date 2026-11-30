@@ -1,0 +1,6 @@
+{
+  "name": "Treinos JM",
+  "description": "Tutor inteligente de academia para múltiplos perfis com filtro clínico anti-diástase pós-cesárea, checklist visual da academia do condomínio e instruções anatômicas com músculos destacados em vermelho.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,341 @@
+{
+  "entities": {
+    "StudentProfile": {
+      "title": "StudentProfile",
+      "description": "Biometric and postpartum safety profile for a gym student under the user account.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "name": {
+          "type": "string",
+          "description": "Display name of the student (e.g. husband or wife)."
+        },
+        "sex": {
+          "type": "string",
+          "enum": ["FEMALE", "MALE"],
+          "description": "Biological sex used for anatomical diagrams and physiological calibration."
+        },
+        "age": {
+          "type": "integer",
+          "description": "Age in years (14 to 100)."
+        },
+        "heightCm": {
+          "type": "integer",
+          "description": "Height in centimeters (120 to 230)."
+        },
+        "weightKg": {
+          "type": "number",
+          "description": "Weight in kilograms (30 to 250)."
+        },
+        "fitnessLevel": {
+          "type": "string",
+          "enum": ["BEGINNER", "INTERMEDIATE", "ADVANCED"],
+          "description": "Current gym experience level."
+        },
+        "goal": {
+          "type": "string",
+          "enum": [
+            "POSTPARTUM_RECOVERY",
+            "STRENGTH_TONING",
+            "HYPERTROPHY",
+            "FAT_LOSS_CONDITIONING",
+            "POSTURE_MOBILITY"
+          ],
+          "description": "Primary training goal."
+        },
+        "postpartumFilterEnabled": {
+          "type": "boolean",
+          "description": "Whether the clinical anti-diastasis and postpartum C-section safety filter is active."
+        },
+        "deliveryType": {
+          "type": "string",
+          "enum": ["NONE", "CESAREAN", "VAGINAL"],
+          "description": "Delivery type when postpartum mode is enabled."
+        },
+        "monthsPostpartum": {
+          "type": "integer",
+          "description": "Months since delivery (0 to 60)."
+        },
+        "diastasisProtectionLevel": {
+          "type": "string",
+          "enum": ["NONE", "PREVENTIVE", "ACTIVE_RECOVERY", "STRICT_PROTECTIVE"],
+          "description": "Strictness of intra-abdominal pressure and diastasis recti guardrails."
+        },
+        "cSectionScarSensitivity": {
+          "type": "boolean",
+          "description": "Whether to add extra comfort protection around a cesarean scar."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional clinical or personal notes."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written with FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written with FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "name",
+        "sex",
+        "age",
+        "heightCm",
+        "weightKg",
+        "fitnessLevel",
+        "goal",
+        "postpartumFilterEnabled",
+        "deliveryType",
+        "monthsPostpartum",
+        "diastasisProtectionLevel",
+        "cSectionScarSensitivity",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "GymEquipmentConfig": {
+      "title": "GymEquipmentConfig",
+      "description": "Checklist of equipment available in the condominium gym.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "selectedIds": {
+          "type": "array",
+          "description": "IDs of standard condominium gym equipment enabled."
+        },
+        "customItems": {
+          "type": "array",
+          "description": "Legacy custom equipment names added by the user."
+        },
+        "customEquipment": {
+          "type": "array",
+          "description": "AI-researched custom equipment cards with category, visual recognition tip, capabilities, and postpartum safety notes."
+        },
+        "maxDumbbellKg": {
+          "type": "integer",
+          "description": "Heaviest dumbbell available in kg."
+        },
+        "gymNotes": {
+          "type": "string",
+          "description": "Optional notes about the condominium gym tower or weights."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written with FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written with FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "selectedIds",
+        "customItems",
+        "maxDumbbellKg",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WorkoutPlan": {
+      "title": "WorkoutPlan",
+      "description": "AI-generated personalized workout plan with anatomical and postpartum safety metadata.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "profileId": {
+          "type": "string",
+          "description": "Associated StudentProfile document ID."
+        },
+        "profileName": {
+          "type": "string",
+          "description": "Denormalized student display name."
+        },
+        "profileSex": {
+          "type": "string",
+          "enum": ["FEMALE", "MALE"],
+          "description": "Denormalized student sex for anatomical display."
+        },
+        "postpartumSafeApplied": {
+          "type": "boolean",
+          "description": "Indicates the anti-diastasis protocol was enforced for this workout."
+        },
+        "title": {
+          "type": "string",
+          "description": "Workout session title."
+        },
+        "focus": {
+          "type": "string",
+          "description": "Target workout focus area."
+        },
+        "durationMinutes": {
+          "type": "integer",
+          "description": "Estimated workout duration in minutes."
+        },
+        "intensity": {
+          "type": "string",
+          "enum": ["LIGHT", "MODERATE", "CHALLENGING"],
+          "description": "Target session intensity."
+        },
+        "safetySummary": {
+          "type": "string",
+          "description": "Explanation of safety rules and postpartum adaptations applied."
+        },
+        "blockedPatterns": {
+          "type": "array",
+          "description": "List of high-risk abdominal/diastasis patterns filtered out."
+        },
+        "exercises": {
+          "type": "array",
+          "description": "Ordered list of structured exercise maps with cues and muscle IDs."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written with FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written with FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "profileId",
+        "profileName",
+        "profileSex",
+        "postpartumSafeApplied",
+        "title",
+        "focus",
+        "durationMinutes",
+        "intensity",
+        "safetySummary",
+        "blockedPatterns",
+        "exercises",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WorkoutSessionLog": {
+      "title": "WorkoutSessionLog",
+      "description": "Completed workout log with logged weights, sets, and postpartum comfort check-in.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "profileId": {
+          "type": "string",
+          "description": "Associated StudentProfile document ID."
+        },
+        "profileName": {
+          "type": "string",
+          "description": "Denormalized student display name."
+        },
+        "workoutId": {
+          "type": "string",
+          "description": "Associated WorkoutPlan document ID."
+        },
+        "workoutTitle": {
+          "type": "string",
+          "description": "Title of the completed workout."
+        },
+        "durationMinutes": {
+          "type": "integer",
+          "description": "Actual duration in minutes."
+        },
+        "completedSets": {
+          "type": "integer",
+          "description": "Total number of sets completed."
+        },
+        "totalVolumeKg": {
+          "type": "number",
+          "description": "Estimated total lifted volume in kilograms."
+        },
+        "perceivedExertion": {
+          "type": "integer",
+          "description": "RPE rating from 1 to 10."
+        },
+        "postpartumFilterUsed": {
+          "type": "boolean",
+          "description": "Whether postpartum protection was active during this session."
+        },
+        "abdominalComfortStatus": {
+          "type": "string",
+          "enum": ["NOT_APPLICABLE", "COMFORTABLE", "MILD_TENSION", "CONING_NOTICED"],
+          "description": "Postpartum abdominal comfort and linea alba check-in."
+        },
+        "sessionNotes": {
+          "type": "string",
+          "description": "Optional notes recorded at the end of the session."
+        },
+        "exerciseLogs": {
+          "type": "array",
+          "description": "Per-exercise summary of completed sets and peak loads."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written with FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written with FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "profileId",
+        "profileName",
+        "workoutId",
+        "workoutTitle",
+        "durationMinutes",
+        "completedSets",
+        "totalVolumeKg",
+        "perceivedExertion",
+        "postpartumFilterUsed",
+        "abdominalComfortStatus",
+        "exerciseLogs",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/profiles/{profileId}": {
+      "schema": { "$ref": "#/entities/StudentProfile" },
+      "description": "Student biometric and postpartum protection profiles owned by the authenticated user."
+    },
+    "/users/{userId}/gymEquipment/{configId}": {
+      "schema": { "$ref": "#/entities/GymEquipmentConfig" },
+      "description": "Condominium gym equipment inventory owned by the authenticated user."
+    },
+    "/users/{userId}/workouts/{workoutId}": {
+      "schema": { "$ref": "#/entities/WorkoutPlan" },
+      "description": "AI-generated workout plans owned by the authenticated user."
+    },
+    "/users/{userId}/sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/WorkoutSessionLog" },
+      "description": "Completed workout history and postpartum check-in logs owned by the authenticated user."
+    }
+  }
+}

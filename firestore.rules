@@ -1,0 +1,256 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- HARDENED GLOBAL HELPERS ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    // --- ENTITY VALIDATION BLUEPRINTS ---
+    function isValidStudentProfile(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 60 &&
+             data.sex in ['FEMALE', 'MALE'] &&
+             data.age is int && data.age >= 14 && data.age <= 100 &&
+             data.heightCm is int && data.heightCm >= 120 && data.heightCm <= 230 &&
+             data.weightKg is number && data.weightKg >= 30 && data.weightKg <= 250 &&
+             data.fitnessLevel in ['BEGINNER', 'INTERMEDIATE', 'ADVANCED'] &&
+             data.goal in [
+               'POSTPARTUM_RECOVERY',
+               'STRENGTH_TONING',
+               'HYPERTROPHY',
+               'FAT_LOSS_CONDITIONING',
+               'POSTURE_MOBILITY'
+             ] &&
+             data.postpartumFilterEnabled is bool &&
+             data.deliveryType in ['NONE', 'CESAREAN', 'VAGINAL'] &&
+             data.monthsPostpartum is int && data.monthsPostpartum >= 0 && data.monthsPostpartum <= 60 &&
+             data.diastasisProtectionLevel in ['NONE', 'PREVENTIVE', 'ACTIVE_RECOVERY', 'STRICT_PROTECTIVE'] &&
+             data.cSectionScarSensitivity is bool &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 300)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidGymEquipmentConfig(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.selectedIds is list && data.selectedIds.size() <= 30 &&
+             (data.selectedIds.size() == 0 || data.selectedIds[0] is string) &&
+             data.customItems is list && data.customItems.size() <= 15 &&
+             (data.customItems.size() == 0 || data.customItems[0] is string) &&
+             (!('customEquipment' in data) || (
+               data.customEquipment is list &&
+               data.customEquipment.size() <= 15 &&
+               (data.customEquipment.size() == 0 || data.customEquipment[0] is map)
+             )) &&
+             data.maxDumbbellKg is int && data.maxDumbbellKg >= 0 && data.maxDumbbellKg <= 100 &&
+             (!('gymNotes' in data) || (data.gymNotes is string && data.gymNotes.size() <= 300)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidWorkoutPlan(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.profileId is string && data.profileId.size() >= 1 && data.profileId.size() <= 128 &&
+             data.profileName is string && data.profileName.size() >= 1 && data.profileName.size() <= 60 &&
+             data.profileSex in ['FEMALE', 'MALE'] &&
+             data.postpartumSafeApplied is bool &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.focus is string && data.focus.size() >= 1 && data.focus.size() <= 80 &&
+             data.durationMinutes is int && data.durationMinutes >= 10 && data.durationMinutes <= 120 &&
+             data.intensity in ['LIGHT', 'MODERATE', 'CHALLENGING'] &&
+             data.safetySummary is string && data.safetySummary.size() <= 1000 &&
+             data.blockedPatterns is list && data.blockedPatterns.size() <= 15 &&
+             (data.blockedPatterns.size() == 0 || data.blockedPatterns[0] is string) &&
+             data.exercises is list && data.exercises.size() >= 1 && data.exercises.size() <= 15 &&
+             data.exercises[0] is map &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidWorkoutSessionLog(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.profileId is string && data.profileId.size() >= 1 && data.profileId.size() <= 128 &&
+             data.profileName is string && data.profileName.size() >= 1 && data.profileName.size() <= 60 &&
+             data.workoutId is string && data.workoutId.size() >= 1 && data.workoutId.size() <= 128 &&
+             data.workoutTitle is string && data.workoutTitle.size() >= 1 && data.workoutTitle.size() <= 120 &&
+             data.durationMinutes is int && data.durationMinutes >= 1 && data.durationMinutes <= 240 &&
+             data.completedSets is int && data.completedSets >= 0 && data.completedSets <= 200 &&
+             data.totalVolumeKg is number && data.totalVolumeKg >= 0 && data.totalVolumeKg <= 100000 &&
+             data.perceivedExertion is int && data.perceivedExertion >= 1 && data.perceivedExertion <= 10 &&
+             data.postpartumFilterUsed is bool &&
+             data.abdominalComfortStatus in ['NOT_APPLICABLE', 'COMFORTABLE', 'MILD_TENSION', 'CONING_NOTICED'] &&
+             (!('sessionNotes' in data) || (data.sessionNotes is string && data.sessionNotes.size() <= 400)) &&
+             data.exerciseLogs is list && data.exerciseLogs.size() <= 20 &&
+             (data.exerciseLogs.size() == 0 || data.exerciseLogs[0] is map) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    // --- USER-SCOPED COLLECTIONS ---
+    match /users/{userId} {
+
+      // 1. Student Profiles
+      match /profiles/{profileId} {
+        allow get: if isOwner(userId) && isValidId(profileId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(profileId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'name', 'sex', 'age', 'heightCm', 'weightKg',
+                           'fitnessLevel', 'goal', 'postpartumFilterEnabled',
+                           'deliveryType', 'monthsPostpartum', 'diastasisProtectionLevel',
+                           'cSectionScarSensitivity', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'name', 'sex', 'age', 'heightCm', 'weightKg',
+                           'fitnessLevel', 'goal', 'postpartumFilterEnabled',
+                           'deliveryType', 'monthsPostpartum', 'diastasisProtectionLevel',
+                           'cSectionScarSensitivity', 'notes', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidStudentProfile(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(profileId) &&
+                         isValidStudentProfile(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'name', 'sex', 'age', 'heightCm', 'weightKg',
+                           'fitnessLevel', 'goal', 'postpartumFilterEnabled',
+                           'deliveryType', 'monthsPostpartum', 'diastasisProtectionLevel',
+                           'cSectionScarSensitivity', 'notes', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(profileId);
+      }
+
+      // 2. Condominium Gym Equipment Checklist
+      match /gymEquipment/{configId} {
+        allow get: if isOwner(userId) && isValidId(configId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(configId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'selectedIds', 'customItems', 'maxDumbbellKg',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'selectedIds', 'customItems', 'customEquipment',
+                           'maxDumbbellKg', 'gymNotes', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidGymEquipmentConfig(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(configId) &&
+                         isValidGymEquipmentConfig(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'selectedIds', 'customItems', 'customEquipment',
+                           'maxDumbbellKg', 'gymNotes', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(configId);
+      }
+
+      // 3. AI-Generated Workout Plans
+      match /workouts/{workoutId} {
+        allow get: if isOwner(userId) && isValidId(workoutId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(workoutId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'profileId', 'profileName', 'profileSex',
+                           'postpartumSafeApplied', 'title', 'focus', 'durationMinutes',
+                           'intensity', 'safetySummary', 'blockedPatterns', 'exercises',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'profileId', 'profileName', 'profileSex',
+                           'postpartumSafeApplied', 'title', 'focus', 'durationMinutes',
+                           'intensity', 'safetySummary', 'blockedPatterns', 'exercises',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidWorkoutPlan(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(workoutId) &&
+                         isValidWorkoutPlan(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().profileId == existing().profileId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'title', 'safetySummary', 'blockedPatterns', 'exercises', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(workoutId);
+      }
+
+      // 4. Completed Workout Sessions & Postpartum Comfort Logs
+      match /sessions/{sessionId} {
+        allow get: if isOwner(userId) && isValidId(sessionId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(sessionId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'profileId', 'profileName', 'workoutId',
+                           'workoutTitle', 'durationMinutes', 'completedSets',
+                           'totalVolumeKg', 'perceivedExertion', 'postpartumFilterUsed',
+                           'abdominalComfortStatus', 'exerciseLogs', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'profileId', 'profileName', 'workoutId',
+                           'workoutTitle', 'durationMinutes', 'completedSets',
+                           'totalVolumeKg', 'perceivedExertion', 'postpartumFilterUsed',
+                           'abdominalComfortStatus', 'sessionNotes', 'exerciseLogs',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidWorkoutSessionLog(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(sessionId) &&
+                         isValidWorkoutSessionLog(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().profileId == existing().profileId &&
+                         incoming().workoutId == existing().workoutId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'sessionNotes', 'abdominalComfortStatus', 'perceivedExertion', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(sessionId);
+      }
+    }
+  }
+}
